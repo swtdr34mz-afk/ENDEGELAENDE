@@ -1,0 +1,39 @@
+# Changes
+
+## Unreleased
+- A desk lamp lights the panel: a warm pool and a soft sheen near it, every knob's and key's shadow falling away from it - longer the further away.
+- A little dust and a few dust hairs on the case; every step key a little different - its own polish, grime, now and then a scratch.
+- The name is printed big on the case now, with the kind of machine beside it.
+- Fixed: a sample dropped outside the track columns did nothing - now it goes to the track under it or the selected one; SOUND and SEQ take dropped samples too; a file that can't be read says so on the display.
+
+## 1.5
+- Any sound on any track: every machine is on every track now (a track's own first, then all the others).
+- Analog character: a new analog summing stage (output transformer saturation, low-end weight, softer top) and every hit on the analog tracks a little different; SETTINGS > Analog character: OFF, LIGHT, WARM, HOT, WRECKED.
+- Chords easier to find: on a chord voice, knob A picks the chord and the OLED names it (MAJ, MIN7, SUS4 ...).
+
+## 1.4
+- The name is printed big on the case now, with the kind of machine beside it.
+
+## 1.3
+- Playmodes: every track runs its steps its own way - forward, reverse, pendulum, mirror, first steps, doublestep, stepper, repeater, breaker, swap, skipper, random (right click the OLED).
+- Generate: euclidean (1-16 hits spread evenly), random at a density, and beats in eight styles for one track or all eight.
+- Two chord voices: CHORDS (digital) and CHORDS H (analog-style with resonance), twelve chord shapes, lockable per step.
+
+## 1.2
+- FILL from the panel: CHANCE turned past 100 % gives FILL and !FILL; a short click on FILL is FILL EDIT - click steps to make them fill steps (they light gold).
+- FREE RUN in SETTINGS: the tracks keep counting across DAW loops, jumps and restarts.
+
+## 1.1
+- Fixed: tracks of different lengths now run as polyrhythms - a 12-step track no longer jumps back to step 1 each time the pattern starts over.
+- When the DAW jumps (a loop going round, the playhead moved), the sequencer counts from there.
+
+## 1.0
+- First release: an eight-track hybrid drum machine in the spirit of the Polyend Drums - four analog-style and four digital tracks, every knob on the panel.
+- 64-step sequencer with chance, repeat, micromove and parameter locks on held steps; 4 x 16 grid, four tracks at a time.
+- X0Y fader between two scenes, FILL, delay, reverb, EQ tilt and compressor on the master.
+- Sample track for your own WAVs (drag one onto a track column); no factory library.
+- Three SIGNATURE kits to learn from: ENDSTATION, FUNKLOCH, ABSTELLGLEIS.
+- SOUND and SEQ views for the deep editing; tooltips and the manual behind the ? key.
+- The X0Y fader is a parameter: automate it or MIDI-learn it. A welcome card on the first start.
+- Copy and paste tracks (steps and sound), clear one knob's locks on a track, mutes that let the grid follow, backlit function keys.
+
