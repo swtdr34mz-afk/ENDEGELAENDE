@@ -19,6 +19,7 @@ int main(int argc, char **argv)
         for (int k = 1; k <= 3; ++k) {
             HzProcessor pr;
             pr.setCurrentProgram(k);
+            if (const char *an = std::getenv("ANALOG")) { pr.setValue(hz::gidx(hz::G_ANALOG), (float)std::atof(an)); pr.setValue(hz::gidx(hz::G_AGE), std::atof(an) > 0.0 ? 0.35f : 0.0f); }
             pr.setPlayConfigDetails(0, 2 * (1 + hz::NVOICE), 48000.0, 512);
             pr.prepareToPlay(48000.0, 512);
             pr.setInternalPlay(true);
@@ -387,7 +388,7 @@ int main(int argc, char **argv)
             auto tree = juce::ValueTree::fromXml(*xml);
             tree.removeProperty("mlv", nullptr);
             const auto &tml = hz::machinesFor(hz::T_TM);
-            const int oldN = (int)tml.size() - 1;
+            const int oldN = hz::machListSize(1, hz::T_TM);
             tree.getChildWithName("PARAMS").setProperty(hz::params()[(size_t)hz::pidx(hz::T_TM, hz::TP_MACH)].id, hz::choiceValue(2, oldN), nullptr);
             juce::MemoryBlock mb2; juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), mb2);
             pr.setStateInformation(mb2.getData(), (int)mb2.getSize());

@@ -935,7 +935,7 @@ bool unblob(const juce::String &s, void *p, size_t n)
 juce::ValueTree HzProcessor::projectTree() const
 {
     juce::ValueTree t("ENDEGELAENDE");
-    t.setProperty("mlv", 2, nullptr);   /* the machine lists of 1.3 */
+    t.setProperty("mlv", 3, nullptr);   /* the machine lists of 1.5 */
     t.setProperty("format", 1, nullptr);
     juce::ValueTree ps("PARAMS");
     for (int p = 0; p < numParams(); ++p) ps.setProperty(hz::params()[(size_t)p].id, (double)value(p), nullptr);
@@ -1029,8 +1029,8 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
         const auto &d = hz::params()[(size_t)p];
         setValue(p, ps.hasProperty(d.id) ? (float)(double)ps.getProperty(d.id) : d.def);
     }
-    if ((int)t.getProperty("mlv", 1) < 2)   /* saved before 1.3: the machine lists were shorter */
-        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFromV1(tr, value(pidx(tr, TP_MACH))));
+    if (const int ver = (int)t.getProperty("mlv", 1); ver < 3)   /* saved before 1.5: the machine lists were shorter */
+        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFrom(ver, tr, value(pidx(tr, TP_MACH))));
     {
         const juce::SpinLock::ScopedLockType l(lock);
         for (auto &p : pats) p.clear();
@@ -1142,7 +1142,7 @@ void HzProcessor::mutateTrack(int t, float amt)
 bool HzProcessor::exportKit(const juce::File &f) const
 {
     juce::XmlElement x("ENDEGELAENDEKIT");
-    x.setAttribute("mlv", 2);
+    x.setAttribute("mlv", 3);
     for (int p = 0; p < numParams(); ++p) {
         const auto &d = hz::params()[(size_t)p];
         if (d.track < 0 && d.tp >= G_ACCENT) continue;   /* (the kit: the tracks' sounds and the FX) */
@@ -1159,8 +1159,8 @@ bool HzProcessor::importKit(const juce::File &f)
         const auto &d = hz::params()[(size_t)p];
         if (x->hasAttribute(juce::String(d.id))) setValue(p, (float)x->getDoubleAttribute(juce::String(d.id)));
     }
-    if (x->getIntAttribute("mlv", 1) < 2)
-        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFromV1(tr, value(pidx(tr, TP_MACH))));
+    if (const int ver = x->getIntAttribute("mlv", 1); ver < 3)
+        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFrom(ver, tr, value(pidx(tr, TP_MACH))));
     return true;
 }
 
@@ -1221,8 +1221,8 @@ void HzProcessor::setStateInformation(const void *data, int sizeInBytes)
         if (t.hasProperty("morphB")) {
             std::vector<float> b((size_t)(NTR * NTP));
             if (unblob(t.getProperty("morphB").toString(), b.data(), b.size() * sizeof(float))) {
-                if ((int)t.getProperty("mlv", 1) < 2)
-                    for (int tr = 0; tr < NTR; ++tr) b[(size_t)pidx(tr, TP_MACH)] = machValueFromV1(tr, b[(size_t)pidx(tr, TP_MACH)]);
+                if (const int ver = (int)t.getProperty("mlv", 1); ver < 3)
+                    for (int tr = 0; tr < NTR; ++tr) b[(size_t)pidx(tr, TP_MACH)] = machValueFrom(ver, tr, b[(size_t)pidx(tr, TP_MACH)]);
                 morphB = b;
             }
         }

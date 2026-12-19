@@ -344,6 +344,7 @@ private:
     float cmpEnv = 0.0f, cmpGain = 1.0f, scState = 0.0f, scState2 = 0.0f;
     float eqL = 0.0f, eqR = 0.0f;          /* EQUALIZER: the tilt's low half */
     float eqTilt = 0.0f;                    /* (the tilt, smoothed: no zipper while the knob turns) */
+    float anaAmt = 0.0f, anaLo[2] = {}, anaHi[2] = {}, anaPrev[2] = {};   /* ANALOG: the summing stage's state */
     float dcL = 0, dcR = 0, dcXL = 0, dcXR = 0, limGain = 1.0f;
     std::vector<float> bufDL, bufDR, bufRL, bufRR, bufML, bufMR, bufKey;   /* (bufKey: the compressor's key track) */   /* the sends and the dry mix, per block */
     void fxBlock(float *L, float *R, int n, double bpm);
