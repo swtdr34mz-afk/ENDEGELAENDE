@@ -1,0 +1,36 @@
+/* the tooltips' words: made by tools/manual.py - do not edit. */
+#pragma once
+#include "SwtdHelp.h"
+
+static const swtd::TipText kTips[] = {
+    { "Model", u8"The track's machine. Right click: the list, load a sample." },
+    { "Display", u8"Click: play the track. Double click: load a sample." },
+    { "A", u8"The machine's first own knob." },
+    { "B", u8"The machine's second own knob." },
+    { "C", u8"The machine's third own knob." },
+    { "Pitch", u8"The machine's tuning." },
+    { "Decay", u8"How long it rings." },
+    { "LFO", u8"The LFO's depth." },
+    { "FX1", u8"Send to the delay." },
+    { "FX2", u8"Send to the reverb." },
+    { "Pan", u8"Left to right." },
+    { "Volume", u8"The track's level." },
+    { "X scene", u8"The scene at the fader's X end (KIT: as it is)." },
+    { "Y scene", u8"The scene at the fader's Y end." },
+    { "X0Y", u8"Fades every knob from scene X to scene Y." },
+    { "Fill", u8"Hold: the FILL conditions play." },
+    { "Settings", u8"Voices, recording, metronome, outputs, MIDI." },
+    { "Chance", u8"With a step held: how likely it plays." },
+    { "Repeat", u8"With a step held: a roll of repeats." },
+    { "Micromove", u8"With a step held: early or late." },
+    { "Page", u8"Which 16 steps the grid shows." },
+    { "Step", u8"Click: trig. Right click: hold it (knobs lock it)." },
+    { "Alt", u8"Second functions." },
+    { "Clear", u8"The held steps or the track's steps. Alt: the pattern." },
+    { "Song", u8"Song mode and chains." },
+    { "Pattern", u8"The grid picks patterns." },
+    { "Kit", u8"The presets." },
+    { "Mute", u8"Track keys mute. Alt: solo." },
+    { "Rec", u8"Record what you play." },
+    { "Play", u8"Start and stop. Twice: all tails off." },
+};
