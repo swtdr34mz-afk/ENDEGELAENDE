@@ -251,6 +251,7 @@ private:
     int poolVersionEngine = 0;
     std::vector<float> kit;
     double internalPpq = 0.0, patStartPpq = 0.0;
+    double seqAnchorPpq = 0.0, lastHostPpq = -1.0e9;   /* where the tracks count from: the start of play or of a new pattern (not each pass: lanes of other lengths run on) */
     double nextDecidedAt = -1.0;
     std::vector<float> resBuf;                 /* (sized in prepareToPlay: 60 s) */
     int resPos = 0, resLen = 0, prevN = 0;

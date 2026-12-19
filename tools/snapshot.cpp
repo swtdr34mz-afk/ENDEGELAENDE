@@ -351,6 +351,25 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        {   /* polyrhythm: a 12-step kick against 16-step tracks keeps drifting (it used to restart every pass) */
+            HzProcessor pr;
+            pr.setCurrentProgram(1);
+            pr.setPlayConfigDetails(0, 2 * (1 + hz::NVOICE), 48000.0, 512);
+            pr.prepareToPlay(48000.0, 512);
+            pr.editCurrent([](hz::Pattern &p) { p.t[hz::T_KD].length = 12; });
+            pr.setInternalPlay(true);
+            juce::AudioBuffer<float> b(2 * (1 + hz::NVOICE), 256); juce::MidiBuffer mm;
+            int last = -1; juce::String seen;
+            for (int i = 0; i < 48000 * 14 / 256; ++i) {
+                b.clear(); pr.processBlock(b, mm);
+                const int s = pr.stepNow[hz::T_KD].load();
+                if (s != last && s == 0) seen << pr.stepNow[hz::T_SD].load() << " ";
+                last = s;
+            }
+            const bool ok = seen.startsWith("0 12 8 4 0");
+            std::printf("polyrhythm 12 vs 16: %s (%s)\n", ok ? "passed" : "FAILED", seen.trim().toRawUTF8());
+            fails += ok ? 0 : 1;
+        }
     }
     ed->setSize((int)std::lround(hzui::Panel::W * scale), (int)std::lround((hzui::Panel::H + hzui::Bar::H) * scale));
     {   /* DAW MODE (D4WN plays the pattern): the own sequencer is quiet, the running light follows the host */

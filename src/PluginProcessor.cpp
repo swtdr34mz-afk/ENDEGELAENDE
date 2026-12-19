@@ -496,12 +496,19 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     if (play && !wasPlaying) {
         internalPpq = 0.0;
         patStartPpq = hostPlay ? hostPpq : 0.0;
+        seqAnchorPpq = patStartPpq;
         if (nextPat.load() >= 0) { switchTo(nextPat.exchange(-1)); }
         else if (songMode.load()) {            /* SONG MODE: from the first row */
             const juce::SpinLock::ScopedTryLockType lk(lock);
             if (lk.isLocked() && !song.empty()) { song.restart(); songRowNow.store(0); rowPlaying = 0; rowPending = -1; if (song.first() != curPat.load()) switchTo(song.first()); }
         }
         nextDecidedAt = -1.0;
+    }
+    else if (play && hostPlay && (hostPpq < lastHostPpq - 1.0e-3 || hostPpq > lastHostPpq + 1.0)) {
+        /* the DAW jumped (a loop going round, the playhead moved): count from there, as if play started there */
+        patStartPpq = seqAnchorPpq = hostPpq;
+        nextDecidedAt = -1.0;
+        e.restart();
     }
     wasPlaying = play;
     if (hostPlay) { t.playing = true; t.ppq = hostPpq; internalPlay.store(false); }
@@ -540,7 +547,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
                 if (want >= 0 && (mode >= 1 || t.ppq - patStartPpq >= len)) {
                     curPat.store(nextPat.exchange(-1));
                     ++patVersion;
-                    if (mode != 2) { patStartPpq = t.ppq; e.restart(); }
+                    if (mode != 2) { patStartPpq = t.ppq; seqAnchorPpq = t.ppq; e.restart(); }
                     if (rowPending >= 0) { rowPlaying = rowPending; rowPending = -1; }
                 }
                 if (t.ppq - patStartPpq >= len && rowPending >= 0) { rowPlaying = rowPending; rowPending = -1; }   /* (the same pattern again: its next row) */
@@ -593,7 +600,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         e.muteMask.store(mutes.load() | (scm & 0xfffu) | (so != 0 ? ~so : 0u));   /* a scene's mutes come on with it */
     }
     e.ccFilter = ccFilter;
-    t.ppq -= patStartPpq;   /* (the engine counts from the pattern's start) */
+    t.ppq -= seqAnchorPpq;   /* (the engine counts from where play or the pattern started, so a 12-step lane drifts against a 16-step one) */
 
     /* the outputs: the main out, and the voices whose own output is on */
     float *L = buffer.getWritePointer(0);
@@ -681,7 +688,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     /* RESAMPLING: armed, it waits for the pattern's next pass, then takes one pass of the main out (mono). The clock
        sees a new pass one block late, so the last block is kept and its tail (since the pass began) goes in first. */
     if (const int rs = resampleState.load(); rs == 1 || rs == 2) {
-        const double inPat = t.ppq;   /* (t.ppq counts from the pattern's start already: once more was wrong after the first pass) */
+        const double inPat = t.ppq + seqAnchorPpq - patStartPpq;   /* (the place in this pass: t.ppq counts from where play or the pattern started) */
         int from = 0;
         if (rs == 1) {
             from = -1;
@@ -723,6 +730,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         if (hostOut[i] != nullptr && hostOut[i] != L && hostOut[i] != R)
             std::memcpy(hostOut[i], outs[i], sizeof(float) * (size_t)n);
     if (t.playing && !hostPlay) internalPpq += n * spb;
+    lastHostPpq = hostPlay ? hostPpq + n * spb : -1.0e9;
 
     /* what the panel shows */
     for (int i = 0; i < NTR; ++i) stepNow[i].store(dawFollow.load() ? e.stepAt(i, followPpq) : e.stepNow[i].load());

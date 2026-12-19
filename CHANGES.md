@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fixed: tracks of different lengths now run as polyrhythms - a 12-step track no longer jumps back to step 1 each time the pattern starts over.
+- When the DAW jumps (a loop going round, the playhead moved), the sequencer counts from there.
 
 ## 1.0
 - First release: an eight-track hybrid drum machine in the spirit of the Polyend Drums - four analog-style and four digital tracks, every knob on the panel.
