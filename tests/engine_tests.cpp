@@ -1,3 +1,4 @@
+#include <string>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 /* ENDEGELAENDE's engine tests, without JUCE: every machine on every track that may run it, at three rates; the shared
@@ -653,6 +654,45 @@ int main()
         for (size_t i = 1; i < 512; ++i) { jump = std::max(jump, std::fabs(b.l[i] - b.l[i - 1])); }
         for (size_t i = a.l.size() - 512; i < a.l.size(); ++i) typ = std::max(typ, std::fabs(a.l[i] - a.l[i - 1]));
         CHECK(b.finite && jump < typ * 3.0f + 1e-4f, "the EQ tilt steps: %.4f against %.4f per sample before", jump, typ);
+    }
+    {   /* PLAYMODES: every mode stays on the track's steps; a few by their pattern */
+        auto seq = [](int mode, int len, int n) { std::string r; for (int k = 0; k < n; ++k) r += std::to_string(playStep(mode, k, len, 0)) + ","; return r; };
+        bool inRange = true;
+        for (int m = 0; m < NPLAY; ++m) for (int len : {1, 3, 7, 12, 16, 64}) for (long k = -40; k < 400; ++k) {
+            const int i = playStep(m, k, len, 3);
+            inRange = inRange && i >= 0 && i < len;
+        }
+        CHECK(inRange, "a playmode left the track's steps");
+        CHECK(seq(PM_FORWARD, 4, 6) == "0,1,2,3,0,1,", "forward: %s", seq(PM_FORWARD, 4, 6).c_str());
+        CHECK(seq(PM_REVERSE, 4, 5) == "3,2,1,0,3,", "reverse: %s", seq(PM_REVERSE, 4, 5).c_str());
+        CHECK(seq(PM_PENDULUM, 4, 8) == "0,1,2,3,2,1,0,1,", "pendulum: %s", seq(PM_PENDULUM, 4, 8).c_str());
+        CHECK(seq(PM_DOUBLE, 4, 6) == "0,0,1,1,2,2,", "doublestep: %s", seq(PM_DOUBLE, 4, 6).c_str());
+        CHECK(seq(PM_SKIPPER, 4, 4) == "0,2,1,3,", "skipper: %s", seq(PM_SKIPPER, 4, 4).c_str());
+        CHECK(seq(PM_RANDOM, 16, 32) == seq(PM_RANDOM, 16, 32), "random is not the same twice");
+        /* the generators */
+        TrackSeq ts; ts.length = 16;
+        euclid(ts, 5, 16, 0);
+        int hits = 0; for (int i = 0; i < 16; ++i) hits += ts.s[i].type == TRIG_NOTE;
+        CHECK(hits == 5 && ts.length == 16, "euclid 5 of 16: %d hits, length %d", hits, (int)ts.length);
+        randomFill(ts, 0.5f, 1234u);
+        hits = 0; for (int i = 0; i < 16; ++i) hits += ts.s[i].type == TRIG_NOTE;
+        CHECK(hits > 2 && hits < 14, "random 50%%: %d hits", hits);
+        for (int b = 0; b < NBEAT; ++b) { beatFill(ts, T_KD, b); CHECK(ts.s[0].type == TRIG_NOTE, "beat %d has no kick on 1", b); }
+        /* an old save: whatever lay in the padding plays forward */
+        TrackSeq old; old.play = 200; old.playTag = 0;
+        CHECK(playOf(old) == PM_FORWARD, "an old save's playmode");
+    }
+    {   /* the chord voices: four notes, finite, in the right lists, ending */
+        for (int m : {M_SY_CHORD, M_SY_CHORD_H}) {
+            auto e = std::make_unique<Engine>(); e->prepare(SR);
+            e->setMachine(T_SP, m);
+            e->hit(T_SP, 1.0f, 0, 0.2f);
+            Out o = run(*e, SR, 1.5f);
+            CHECK(o.finite && o.peak > 0.05f && o.peak < 0.99f, "%s: peak %.3f", MACH_NAME[m], o.peak);
+        }
+        const auto &tm = machinesFor(T_TM), &cy = machinesFor(T_CY);
+        CHECK(tm.back() == M_SY_CHORD_H && cy.back() == M_SY_CHORD, "the chord voices are not at the lists' ends");
+        CHECK(machValueFromV1(T_TM, choiceValue(2, (int)tm.size() - 1)) == choiceValue(2, (int)tm.size()), "an old machine value moves");
     }
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

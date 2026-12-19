@@ -83,7 +83,7 @@ inline float click(Voice &v, int ei, float amt, float hz)
     return s;
 }
 /* each machine's level at its defaults, evened out (measured: tools/levels) */
-const float MACH_GAIN[NMACH] = {0.87f, 0.681f, 0.968f, 0.96f, 0.93f, 0.91f, 0.588f, 0.926f, 0.733f, 0.921f, 0.87f, 0.53f, 0.696f, 0.846f, 0.649f, 0.923f, 0.912f, 1.455f, 1.06f, 1.584f, 1.056f, 0.739f, 0.619f, 0.281f, 0.265f, 0.851f, 0.468f, 0.508f, 1.271f, 1.931f, 2.0f, 1.85f, 1.17f, 1.18f, 0.81f, 0.0f};
+const float MACH_GAIN[NMACH] = {0.87f, 0.681f, 0.968f, 0.96f, 0.93f, 0.91f, 0.588f, 0.926f, 0.733f, 0.921f, 0.87f, 0.53f, 0.696f, 0.846f, 0.649f, 0.923f, 0.912f, 1.455f, 1.06f, 1.584f, 1.056f, 0.739f, 0.619f, 0.281f, 0.265f, 0.851f, 0.468f, 0.508f, 1.271f, 1.931f, 2.0f, 1.85f, 1.17f, 1.18f, 0.81f, 0.0f, 0.9f, 0.9f};
 } // namespace
 
 void Engine::machineSetup(Voice &v, const float *k)
@@ -327,6 +327,24 @@ void Engine::machineSetup(Voice &v, const float *k)
         c[4] = (float)std::min(5, (int)(k[4] * 6.0f)); c[5] = (float)std::min(5, (int)(k[5] * 6.0f));
         c[6] = k[6]; c[7] = k[7];
         break;
+    case M_SY_CHORD: case M_SY_CHORD_H: {
+        /* four notes: the root and a chord shape (CHD); a low pass that opens with the hit (CUT, ENV) */
+        static const int8_t SHAPES[12][4] = {{0, 4, 7, 12}, {0, 3, 7, 12}, {0, 4, 7, 10}, {0, 3, 7, 10}, {0, 4, 7, 11}, {0, 2, 7, 12},
+                                             {0, 5, 7, 12}, {0, 7, 12, 19}, {0, 3, 7, 14}, {0, 4, 7, 14}, {0, 3, 6, 9}, {0, 4, 8, 12}};
+        const bool an = v.mach == M_SY_CHORD_H;
+        const int sh = std::min(11, (int)(k[5] * 12.0f));
+        const float f0 = tuneF(k[0], 130.81f, 48.0f) * P;
+        for (int i = 0; i < 4; ++i) c[i] = f0 * std::exp2((float)SHAPES[sh][i] / 12.0f);
+        c[4] = co((0.02f + decT(k[1]) * 1.6f) * D, sr);
+        const float cut = an ? k[2] : k[3], env = an ? k[3] : k[4];
+        c[5] = 80.0f * std::pow(150.0f, cut);
+        c[6] = env * 5.0f;                                   /* octaves the hit opens it */
+        c[7] = an ? 1.9f - 1.75f * k[4] : 1.2f;              /* the filter's damping: CHORDS H has RES */
+        c[8] = an ? 0.0f : k[2];                             /* TIMBRE: saw to square, wider detune */
+        c[9] = k[7];
+        c[10] = co(0.06f + 0.5f * env, sr);                  /* the filter envelope */
+        break;
+    }
     case M_UT_NOISE:
         c[0] = 20.0f * std::pow(1000.0f, k[0]);
         c[1] = 2.0f - 1.9f * k[1];
@@ -701,6 +719,25 @@ float Engine::machineTick(Voice &v, const float *k)
         e[0] *= c[1];
         const float s = w((int)c[4], v.ph[0], c[0] * dt) * (1.0f - c[6]) + w((int)c[5], v.ph[1], c[0] * c[2] * dt) * c[6] + v.noise() * c[3] * 0.6f;
         out = s * e[0] * c[7] * 0.8f;
+        break;
+    }
+    case M_SY_CHORD: case M_SY_CHORD_H: {
+        const bool an = v.mach == M_SY_CHORD_H;
+        float sum = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            const float drift = an ? 1.0f + 0.0016f * (float)(i - 1.5f) + 0.0004f * std::sin((float)v.t * (1.3f + (float)i)) : 1.0f + c[8] * 0.004f * (float)(i - 1.5f);
+            const float inc = c[i] * drift * dt;
+            v.ph[i] += inc;
+            const float sw = sawB(v.ph[i], inc), sq = sqrB(v.ph[i], inc);
+            sum += an ? sw : sw * (1.0f - c[8]) + sq * c[8];
+        }
+        sum *= 0.3f;
+        const float fc = std::min(c[5] * std::exp2(c[6] * e[1]), sr * 0.42f);
+        v.f1.tick(sum, svfG(fc, sr), c[7], lp, bp, hp);
+        float y = lp;
+        if (an) y = std::tanh(y * 1.6f) * 0.8f;
+        e[0] *= c[4]; e[1] *= c[10];
+        out = y * e[0] * c[9] * 1.1f;
         break;
     }
     case M_UT_NOISE: {

@@ -35,6 +35,7 @@ enum Machine {
     M_SY_DUAL_VCO, M_SY_CHIP, M_SY_RAW,
     M_BD_TBRIDGE, M_XT_TBRIDGE,          /* a struck bridged-T resonator, like the 808's and 909's kick and toms */
     M_UT_NOISE, M_UT_IMPULSE, M_DISABLE,
+    M_SY_CHORD, M_SY_CHORD_H,            /* (1.3) four-note chords: digital, and analog-style with a resonant filter */
     NMACH
 };
 extern const char *const MACH_NAME[NMACH];          /* "BD PUNCH" ... (our own names; the enum below keeps the order) */
@@ -42,6 +43,8 @@ extern const char *const MACH_KNOB[NMACH][8];       /* the SRC page's eight knob
 extern const float MACH_DEF[NMACH][8];              /* their defaults (0..1) */
 /* the machines a track may run (the hardware's list), in the order the MACHINE knob steps through them */
 const std::vector<int> &machinesFor(int track);
+/* a machine value saved before 1.3 (shorter lists) as it is now */
+float machValueFromV1(int track, float v);
 
 /* a track's parameters: five pages of eight, then the machine and the TRIG page's defaults */
 enum TrackParam {

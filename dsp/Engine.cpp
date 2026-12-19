@@ -189,12 +189,77 @@ void Engine::setMachine(int track, int machine)
 /* the step a tick plays: the track's steps in turn, or with PAGE LOOP only those of the looped page */
 int Engine::stepIndex(int track, long k) const
 {
-    const int len = std::max<int>(1, pat.t[track].length);
+    const int len = std::max<int>(1, pat.t[track].length), pm = playOf(pat.t[track]);
     if (loopPage >= 0 && loopPage * 16 < len) {
         const int n = std::min(16, len - loopPage * 16);
-        return loopPage * 16 + (int)(((k % n) + n) % n);
+        return loopPage * 16 + playStep(pm, k, n, track);
     }
-    return (int)(((k % len) + len) % len);
+    return playStep(pm, k, len, track);
+}
+
+const char *const PLAY_NAME[NPLAY] = {"FORWARD", "REVERSE", "PENDULUM", "MIRROR", "FIRST STEPS", "DOUBLESTEP",
+                                      "STEPPER", "REPEATER", "BREAKER", "SWAP", "SKIPPER", "RANDOM"};
+const char *const PLAY_INFO[NPLAY] = {
+    "start to end, round and round", "end to start", "forward, then back", "the first half, then the first half mirrored",
+    "every second pass the second half replays the first", "every step twice", "three forward, two back",
+    "the last quarter repeats the third", "every fourth pass the first quarter four times",
+    "every second pass the halves swap", "every second step, then the ones in between", "a step at random every tick"};
+
+static uint32_t hash32(uint32_t x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
+
+int playStep(int mode, long k, int len, int track)
+{
+    if (len <= 1) return 0;
+    auto wrap = [](long a, long n) { return (int)(((a % n) + n) % n); };
+    const long pass = (long)std::floor((double)k / len);
+    const int i = wrap(k, len), half = std::max(1, len / 2), q = std::max(1, len / 4);
+    switch (mode) {
+    case PM_REVERSE: return len - 1 - i;
+    case PM_PENDULUM: { const int n = 2 * len - 2; const int j = wrap(k, n); return j < len ? j : n - j; }
+    case PM_MIRROR: return i < half ? i : std::min(len - 1, len - 1 - i);
+    case PM_FIRST: return (pass & 1) && i >= half ? i - half : i;
+    case PM_DOUBLE: return wrap((long)std::floor((double)k / 2.0), len);
+    case PM_STEPPER: { const long g = (long)std::floor((double)k / 5.0); const int r = wrap(k, 5); return wrap(g + (r < 3 ? r : 5 - r), len); }
+    case PM_REPEATER: return i >= 3 * q && 3 * q > 0 ? i - q : i;
+    case PM_BREAKER: return wrap(pass, 4) == 3 ? i % q : i;
+    case PM_SWAP: return (pass & 1) ? (i + half) % len : i;
+    case PM_SKIPPER: { const int ev = (len + 1) / 2; return i < ev ? i * 2 : (i - ev) * 2 + 1; }
+    case PM_RANDOM: return (int)(hash32((uint32_t)k * 2654435761U + (uint32_t)track * 97U + 12345U) % (uint32_t)len);
+    default: return i;
+    }
+}
+
+void randomFill(TrackSeq &ts, float density, uint32_t seed)
+{
+    const int len = std::max<int>(1, ts.length);
+    for (int i = 0; i < len; ++i) {
+        ts.s[i].clear();
+        seed = hash32(seed + 0x9e3779b9U);
+        if ((float)(seed & 0xffff) / 65536.0f < density) { ts.s[i].type = TRIG_NOTE; ts.s[i].vel = (uint8_t)(70 + (seed >> 16) % 50); }
+    }
+}
+
+const char *const BEAT_NAME[NBEAT] = {"TECHNO", "HOUSE", "ELECTRO", "BREAKBEAT", "HALF-TIME", "DRUM & BASS", "DEMBOW", "MINIMAL"};
+/* the style book: per style, a line per track (KD SD TM PC CH OH CY SP); x = a trig, o = a soft one */
+static const char *const BEATS[NBEAT][NTR] = {
+    {"x...x...x...x...", "....x.......x...", "..........o.....", "......o.......o.", "x.x.x.x.x.x.x.x.", "..x...x...x...x.", "x...............", "...o.......o...."},
+    {"x...x...x...x...", "....x.......x...", "................", ".o.....o.o......", "..o...o...o...o.", "..x...x...x...x.", "................", "......x.....x..."},
+    {"x.....x...x.....", "....x.......x...", ".........o....o.", "..o.....o.....o.", "x.x.xox.x.x.xox.", "......x.........", "x...............", "...x.......x...."},
+    {"x.........x.....", "....x.....o.x...", "..o.............", ".......o.....o..", "x.x.x.x.x.x.x.x.", "..............x.", "x...............", "......o.....o..."},
+    {"x.........o.....", "........x.......", "...........o....", "....o.......o...", "x.x.x.x.x.x.x.x.", "..............x.", "x...............", "......o........."},
+    {"x.........x.....", "....x.......x...", "..............o.", "...o.....o......", "x.xxx.x.x.xxx.x.", "..x.......x.....", "x...............", "......o......o.."},
+    {"x...x...x...x...", "...x..x....x..x.", "................", ".......o.......o", "x.x.x.x.x.x.x.x.", "................", "................", "..o.....o.o....."},
+    {"x...x...x...x...", "........o.......", ".........o......", "...o....o...o...", "..o..o..o..o..o.", "..x.......x.....", "................", "........o...o..."}};
+
+void beatFill(TrackSeq &ts, int track, int style)
+{
+    const char *line = BEATS[std::max(0, std::min(NBEAT - 1, style))][std::max(0, std::min(NTR - 1, track))];
+    ts.length = 16;
+    for (int i = 0; i < NSTEP; ++i) ts.s[i].clear();
+    for (int i = 0; i < 16; ++i) {
+        if (line[i] == 'x') { ts.s[i].type = TRIG_NOTE; ts.s[i].vel = 112; }
+        else if (line[i] == 'o') { ts.s[i].type = TRIG_NOTE; ts.s[i].vel = 72; }
+    }
 }
 
 bool Engine::condTrue(int track, const Step &s, long k)

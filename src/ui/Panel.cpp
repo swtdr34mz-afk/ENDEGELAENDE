@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Panel.h"
+#include "GenMenu.h"
 #include "Poly.h"
 #include "DotFont.h"
 #include "../SwtdGesture.h"
@@ -122,7 +123,7 @@ int iconFor(int m)
     case M_CH_CLASSIC: case M_CH_METALLIC: case M_OH_CLASSIC: case M_OH_METALLIC: case M_HH_BASIC: case M_HH_LAB: return I_HAT;
     case M_CY_CLASSIC: case M_CY_METALLIC: case M_CY_RIDE: return I_CYM;
     case M_CB_CLASSIC: case M_CB_METALLIC: return I_BELL;
-    case M_SY_DUAL_VCO: case M_SY_RAW: return I_SYNTH;
+    case M_SY_DUAL_VCO: case M_SY_RAW: case M_SY_CHORD: case M_SY_CHORD_H: return I_SYNTH;
     case M_SY_CHIP: return I_CHIP;
     case M_UT_NOISE: return I_NOISE;
     case M_UT_IMPULSE: return I_CLICK;
@@ -1151,8 +1152,12 @@ void Panel::trackMenu(int t)
     m.addItem(6, "Paste the steps and the sound here", clipMachine >= 0);
     m.addItem(7, "Paste only the sound here", clipMachine >= 0);
     m.addItem(4, juce::String("Track length: ") + juce::String((int)proc.current().t[t].length) + " (Alt + Page)", false);
+    m.addSeparator();
+    genmenu::add(m, proc, t);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(oleds[(size_t)t]), [this, t, ml](int r) {
-        if (r >= 100) { proc.setMachine(t, ml[(size_t)(r - 100)]); message(t, "MODEL", MACH_NAME[ml[(size_t)(r - 100)]]); }
+        juce::String ga, gb;
+        if (genmenu::handle(proc, t, r, ga, gb)) { message(t, ga, gb); return; }
+        if (r >= 100 && r < 1000) { proc.setMachine(t, ml[(size_t)(r - 100)]); message(t, "MODEL", MACH_NAME[ml[(size_t)(r - 100)]]); }
         else if (r == 1) loadSampleFor(t);
         else if (r == 2) proc.setValue(pidx(t, TP_S_SMP), 0.0f);
         else if (r == 3) proc.editCurrent([&](Pattern &p) { for (auto &st : p.t[t].s) st.clear(); }, "CLEAR");

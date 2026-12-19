@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "../src/SwtdWelcome.h"
+#include "../src/ui/GenMenu.h"
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -373,6 +374,27 @@ int main(int argc, char **argv)
             std::printf("fill from the panel: %s (%d%d%d%d%d)\n", ok ? "passed" : "FAILED", f1, f2, f3, f4, f5);
             fails += ok ? 0 : 1;
             proc.editCurrent([](hz::Pattern &p) { for (auto &tr : p.t) { tr.s[5] = hz::Step(); tr.s[6] = hz::Step(); } });
+        }
+        {   /* 1.3: the track menu's PLAYMODE / GENERATE; a project saved before 1.3 keeps its machines */
+            juce::String a, b;
+            const bool g1 = genmenu::handle(proc, 2, genmenu::ID_EUC + 5, a, b);
+            int hits = 0; for (int i = 0; i < 16; ++i) hits += proc.current().t[2].s[i].type == hz::TRIG_NOTE;
+            const bool g2 = genmenu::handle(proc, 2, genmenu::ID_PLAY + hz::PM_REVERSE, a, b) && hz::playOf(proc.current().t[2]) == hz::PM_REVERSE;
+            const bool g3 = genmenu::handle(proc, 0, genmenu::ID_BEATALL + 1, a, b) && proc.current().t[hz::T_KD].s[4].type == hz::TRIG_NOTE;
+            HzProcessor pr;
+            juce::MemoryBlock mb; pr.getStateInformation(mb);
+            auto xml = juce::AudioProcessor::getXmlFromBinary(mb.getData(), (int)mb.getSize());
+            auto tree = juce::ValueTree::fromXml(*xml);
+            tree.removeProperty("mlv", nullptr);
+            const auto &tml = hz::machinesFor(hz::T_TM);
+            const int oldN = (int)tml.size() - 1;
+            tree.getChildWithName("PARAMS").setProperty(hz::params()[(size_t)hz::pidx(hz::T_TM, hz::TP_MACH)].id, hz::choiceValue(2, oldN), nullptr);
+            juce::MemoryBlock mb2; juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), mb2);
+            pr.setStateInformation(mb2.getData(), (int)mb2.getSize());
+            const bool g4 = pr.machineOf(hz::T_TM) == tml[2];
+            const bool ok = g1 && hits == 5 && g2 && g3 && g4;
+            std::printf("playmode, generate, old machines: %s (%d %d %d %d %d)\n", ok ? "passed" : "FAILED", g1, hits, g2, g3, g4);
+            fails += ok ? 0 : 1;
         }
         {   /* FREE RUN: stop and play again, the 12-step kick goes on from where it was */
             HzProcessor pr;

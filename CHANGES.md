@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Playmodes: every track runs its steps its own way - forward, reverse, pendulum, mirror, first steps, doublestep, stepper, repeater, breaker, swap, skipper, random (right click the OLED).
+- Generate: euclidean (1-16 hits spread evenly), random at a density, and beats in eight styles for one track or all eight.
+- Two chord voices: CHORDS (digital) and CHORDS H (analog-style with resonance), twelve chord shapes, lockable per step.
 
 ## 1.2
 - FILL from the panel: CHANCE turned past 100 % gives FILL and !FILL; a short click on FILL is FILL EDIT - click steps to make them fill steps (they light gold).
