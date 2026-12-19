@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.4
 - The name is printed big on the case now, with the kind of machine beside it.
 
 ## 1.3
