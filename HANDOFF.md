@@ -8,5 +8,8 @@
 - Tests: engine_tests 1005/1005, Snapshot alles grün (neu: grid keys, X0Y fader).
 - Offen: Homepage-Karte + Manual-Seite (content.py) nach dem Release; Mac-App-Icon-Farbe in swtd-common/tools/icon/colours.txt nachtragen (ENDEGELAENDE #ffcf5c NDGLND).
 - 19.12. 08:30: mehr Fotorealismus (Regler-Reflexe, Okklusion, Griffspuren; Gehäuse mit Lampenreflex, Fettflecken; Wells mit Schatten). Nach dem offiziellen Manual: X/Y = Halten-und-Drehen-Zustände, Fader Mitte = Kit; Page drehen = Seite, drücken = 1x64; Spur-Tasten weiß/rot. Forum-Wünsche umgesetzt: Spur kopieren/einfügen, Locks eines Reglers löschen (Alt + Doppelklick), Grid folgt im Mute-Modus, Funktionstasten hinterleuchtet.
+- 19.12. 09:30: Optik nach Toms Fotos (Thomann-Draufsicht): Regler streng von oben (Lichtkante unten, langer weicher Schatten nach rechts unten, kein Kasten), Fader-Schlitz und Kappe wie Foto, mattes Sandkorn-Gehäuse mit Licht von oben links, OLED echt pixelig, Stifte zwischen den Tasten, Glas über den Metern. X0Y-Fader = Parameter. Welcome-Karte. Geprüft: BRUTKASTEN-Fehler (Tooltip-Absturz, Gesten, NaN bei schnellen Programmwechseln, schnelle Klicks), Engine-Tests 1008/1008, Snapshot unter ASan ohne Fehler.
+- BRUTKASTEN selbst: ruft welcome::firstRun nie auf - die Welcome-Karte erscheint dort nie (gehört in einen BRUTKASTEN-PR).
+- Aufnahme eines Freundes (PD.wav, 85 s, 10 Grooves 107-140 BPM): Kicks 42-57 Hz Körper, ~74 Hz Anschlag, Ausklang 0,3-0,9 s - unser Standard-Kick (50 Hz, 0,3 s) liegt im Bereich; Höhen über 6 kHz fehlen in der Aufnahme fast ganz, Hats/Becken daraus nicht ablesbar.
 - Offen aus dem Forum: Meter im Mute weiter anzeigen (Engine spielt stummgeschaltete Spuren nicht), Pre-Roll-Aufnahme.
 - Nächster Schritt: Toms Rückmeldung zur Optik, dann `hold` weg.

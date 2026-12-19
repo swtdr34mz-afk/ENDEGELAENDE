@@ -8,4 +8,5 @@
 - Sample track for your own WAVs (drag one onto a track column); no factory library.
 - Three SIGNATURE kits to learn from: ENDSTATION, FUNKLOCH, ABSTELLGLEIS.
 - SOUND and SEQ views for the deep editing; tooltips and the manual behind the ? key.
+- The X0Y fader is a parameter: automate it or MIDI-learn it. A welcome card on the first start.
 - Copy and paste tracks (steps and sound), clear one knob's locks on a track, mutes that let the grid follow, backlit function keys.
