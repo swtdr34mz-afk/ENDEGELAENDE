@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1
 - Fixed: tracks of different lengths now run as polyrhythms - a 12-step track no longer jumps back to step 1 each time the pattern starts over.
 - When the DAW jumps (a loop going round, the playhead moved), the sequencer counts from there.
 
