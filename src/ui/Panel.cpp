@@ -1262,7 +1262,7 @@ void Panel::loadSampleFor(int t)
 void Panel::loadSampleFile(int t, const juce::File &f)
 {
     const int slotI = proc.loadSample(f);
-    if (slotI < 0) { message(t, "NOT A", "SOUND"); return; }
+    if (slotI < 0) { message(t, f.existsAsFile() ? "CAN'T READ" : "NOT FOUND", f.getFileExtension().toUpperCase().substring(1)); return; }
     proc.setValue(pidx(t, TP_S_SMP), choiceValue(slotI, NSLOT));
     /* the sample track plays the sample alone; on the others it lies under the machine */
     if (t == T_SP) { proc.setMachine(t, M_DISABLE); proc.setValue(pidx(t, TP_S_LEV), 1.0f); }
@@ -1282,14 +1282,17 @@ juce::Rectangle<int> Panel::padBounds(int t) const
 }
 void Panel::filesDropped(const juce::StringArray &files, int x, int y)
 {
-    for (int t = 0; t < NTR; ++t)
-        if (padBounds(t).contains(x, y)) {
-            const juce::File f(files[0]);
-            if (!f.hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) { message(t, "NOT A", "SOUND"); return; }
-            loadSampleFile(t, f);
-            select(t);
-            return;
-        }
+    /* dropped anywhere on the machine: the column under it, else the track that is selected (it used to do nothing
+       outside the columns - that looked like loading did not work) */
+    int t = -1;
+    for (int i = 0; i < NTR && t < 0; ++i)
+        if (padBounds(i).contains(x, y)) t = i;
+    if (t < 0) t = sel();
+    juce::File f;
+    for (auto &s : files) if (juce::File(s).hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) { f = juce::File(s); break; }
+    if (f == juce::File()) { message(t, "NOT A", "SOUND"); return; }
+    loadSampleFile(t, f);
+    select(t);
 }
 
 bool Panel::keyPressed(const juce::KeyPress &k)

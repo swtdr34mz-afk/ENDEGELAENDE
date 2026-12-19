@@ -348,8 +348,13 @@ int main(int argc, char **argv)
             const float before = proc.value(hz::pidx(2, hz::TP_S_SMP));
             pn.filesDropped({ txt.getFullPathName() }, pn.padBounds(2).getCentre().x, pn.padBounds(2).getCentre().y);
             const bool refused = proc.value(hz::pidx(2, hz::TP_S_SMP)) == before;
-            const bool ok = wants && landed && refused;
-            std::printf("drag and drop: %s (on SP: slot %d)\n", ok ? "passed" : "FAILED", slot);
+            /* dropped outside the columns (on the grid): the selected track takes it - it used to do nothing */
+            proc.setValue(hz::pidx(1, hz::TP_S_SMP), 0.0f);
+            pn.select(1);
+            pn.filesDropped({ f.getFullPathName() }, 400, 900);
+            const bool anywhere = hz::choiceIndex(proc.value(hz::pidx(1, hz::TP_S_SMP)), hz::NSLOT) > 0;
+            const bool ok = wants && landed && refused && anywhere;
+            std::printf("drag and drop: %s (on SP: slot %d, outside the columns: %d)\n", ok ? "passed" : "FAILED", slot, anywhere);
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
