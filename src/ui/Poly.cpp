@@ -95,10 +95,48 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
             r += sheen * 0.30f; gg += sheen * 0.25f; b += sheen * 0.17f;
             const float speck = hashf(px, py, seed + 11u);
             if (speck < 0.0004f) { r *= 0.7f; gg *= 0.7f; b *= 0.7f; }
+            /* a little dust: a fleck here and there (more toward the edges and corners), pale, lit by the lamp */
+            {
+                const int cx0 = (int)std::floor(x / 6.0f), cy0 = (int)std::floor(y / 6.0f);
+                const float edgeBoost = 1.0f + 2.0f * (1.0f - sstep(0.0f, 90.0f, dist));
+                for (int oy = -1; oy <= 1; ++oy)
+                    for (int ox = -1; ox <= 1; ++ox) {
+                        const int cxx = cx0 + ox, cyy = cy0 + oy;
+                        if (hashf(cxx, cyy, seed + 123u) > 0.0065f * edgeBoost) continue;
+                        const float fx = ((float)cxx + hashf(cxx, cyy, seed + 124u)) * 6.0f, fy = ((float)cyy + hashf(cxx, cyy, seed + 125u)) * 6.0f;
+                        const float fr = 0.35f + 0.9f * hashf(cxx, cyy, seed + 126u) * hashf(cxx, cyy, seed + 127u);
+                        const float dd = std::sqrt((x - fx) * (x - fx) + (y - fy) * (y - fy));
+                        const float cov = cl((fr - dd) * sc + 0.5f) * (0.35f + 0.35f * hashf(cxx, cyy, seed + 128u));
+                        if (cov <= 0.0f) continue;
+                        const float dl = toL(0.46f) * (0.62f + 0.55f * la.E);
+                        r = r * (1.0f - cov) + dl * 1.04f * cov; gg = gg * (1.0f - cov) + dl * cov; b = b * (1.0f - cov) + dl * 0.95f * cov;
+                    }
+            }
             const float a = cover;
             bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(toS(r), toS(gg), toS(b), a));
         }
     });
+    /* a few dust hairs: fine pale fibres lying on the case, curling, each with a whisper of shadow away from the lamp */
+    {
+        juce::Graphics g(img);
+        g.addTransform(juce::AffineTransform::scale(sc));
+        juce::Random rnd((juce::int64)seed * 977 + 5);
+        for (int i = 0; i < 16; ++i) {
+            const float x0 = 30.0f + rnd.nextFloat() * (w - 60.0f), y0 = 20.0f + rnd.nextFloat() * (h - 40.0f);
+            const float len = 7.0f + rnd.nextFloat() * 16.0f, a0 = rnd.nextFloat() * 6.2832f, bend = (rnd.nextFloat() - 0.5f) * 2.2f;
+            juce::Path p;
+            p.startNewSubPath(x0, y0);
+            const float mx = x0 + std::cos(a0) * len * 0.5f - std::sin(a0) * bend * len * 0.25f, my = y0 + std::sin(a0) * len * 0.5f + std::cos(a0) * bend * len * 0.25f;
+            const float a1 = a0 + bend * 0.9f;
+            p.quadraticTo(mx, my, mx + std::cos(a1) * len * 0.5f, my + std::sin(a1) * len * 0.5f);
+            const LampAt la = lampAt(x0, y0);
+            const float wdt = 0.22f + rnd.nextFloat() * 0.18f;
+            g.setColour(juce::Colours::black.withAlpha(0.16f + 0.14f * la.E));
+            g.strokePath(p, juce::PathStrokeType(wdt * 1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation(la.dx * 0.7f, la.dy * 0.7f));
+            g.setColour(juce::Colour(0xffcfcac0).withAlpha(0.30f + 0.30f * la.E));
+            g.strokePath(p, juce::PathStrokeType(wdt, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
     return img;
 }
 
@@ -206,11 +244,27 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed, ju
     const int W = (int)std::lround(TW * sc), H = (int)std::lround(TH * sc);
     auto img = newImage(W, H);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
-    const float rad = std::min(w, h) * 0.11f, alb = toL(0.070f + (hashf(1, 1, seed) - 0.5f) * 0.008f);
-    const float wear = 0.5f + 0.5f * hashf(2, 3, seed);
+    const float rad = std::min(w, h) * 0.11f, alb = toL(0.070f + (hashf(1, 1, seed) - 0.5f) * 0.012f);
+    const float wear = 0.3f + 0.7f * hashf(2, 3, seed);
+    /* each key its own life: sat a hair turned and off-centre, polished where that key gets pressed, its grime, now and
+       then a scratch or a nick in its edge */
+    const float rot = (hashf(11, 12, seed) - 0.5f) * 0.020f, jx = (hashf(13, 14, seed) - 0.5f) * 0.7f, jy = (hashf(15, 16, seed) - 0.5f) * 0.6f;
+    const float pcx = (hashf(17, 18, seed) - 0.5f) * 0.30f, pcy = (hashf(19, 20, seed) - 0.5f) * 0.25f, psz = 6.0f + 8.0f * hashf(21, 22, seed);
+    const float grimeK = 0.12f + 0.35f * hashf(23, 24, seed);
+    const int nScr = hashf(25, 26, seed) < 0.4f ? 1 + (hashf(27, 28, seed) < 0.3f ? 1 : 0) : 0;
+    float scr[2][4] = {};
+    for (int i = 0; i < nScr; ++i) {
+        const float sa = hashf(30 + i, 31, seed) * 3.1416f, sl = 0.25f + 0.4f * hashf(32 + i, 33, seed);
+        const float sx = w * (0.2f + 0.6f * hashf(34 + i, 35, seed)), sy = h * (0.2f + 0.6f * hashf(36 + i, 37, seed));
+        scr[i][0] = sx; scr[i][1] = sy; scr[i][2] = std::cos(sa) * sl * w * 0.5f; scr[i][3] = std::sin(sa) * sl * w * 0.5f;
+    }
+    const bool nick = hashf(40, 41, seed) < 0.15f;
+    const float nickA = hashf(42, 43, seed);
+    const float cR = std::cos(rot), sR = std::sin(rot);
     dfui::parallelRows(H, [&](int py) {
         for (int px = 0; px < W; ++px) {
-            const float x = ((float)px + 0.5f) / sc - M, y = ((float)py + 0.5f) / sc - M - pressed * 0.6f;
+            const float x00 = ((float)px + 0.5f) / sc - M - jx - w * 0.5f, y00 = ((float)py + 0.5f) / sc - M - jy - pressed * 0.6f - h * 0.5f;
+            const float x = x00 * cR + y00 * sR + w * 0.5f, y = -x00 * sR + y00 * cR + h * 0.5f;
             const float qx = std::max(std::max(rad - x, x - (w - rad)), 0.0f), qy = std::max(std::max(rad - y, y - (h - rad)), 0.0f);
             const float inside = (qx > 0 && qy > 0) ? rad - std::sqrt(qx * qx + qy * qy) : std::min(std::min(x, w - x), std::min(y, h - y));
             const float cover = cl(inside * sc + 0.5f);
@@ -231,13 +285,29 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed, ju
                 n = nrm({ex * t * 1.6f, ey * t * 1.6f, 1.0f});
             }
             n = nrm({n.x + (vnoise(x * 2.4f, y * 2.4f, seed) - 0.5f) * 0.12f, n.y + (vnoise(x * 2.4f + 5, y * 2.4f, seed + 3u) - 0.5f) * 0.12f, n.z});
-            const float cx = x / w - 0.5f, cy = y / h - 0.55f;
-            const float polish = std::exp(-(cx * cx + cy * cy) * 9.0f) * wear;
+            const float cx = x / w - 0.5f - pcx, cy = y / h - 0.55f - pcy;
+            const float polish = std::exp(-(cx * cx + cy * cy) * psz) * wear;
             const float diff = std::max(0.0f, dot(n, LIGHT));
             const float spec = std::pow(std::max(0.0f, dot(n, HALF)), 14.0f) * (0.035f + 0.05f * polish);
-            const float dirt = (1.0f - cl(inside / 3.0f)) * 0.25f;
+            float dirt = (1.0f - cl(inside / 3.0f)) * (0.10f + grimeK) + (y > h * 0.7f ? (y - h * 0.7f) / (h * 0.3f) * grimeK * 0.25f : 0.0f);
+            /* scratches: fine paler lines in the rubber */
+            float scratch = 0.0f;
+            for (int i = 0; i < nScr; ++i) {
+                const float ax = x - scr[i][0], ay = y - scr[i][1], bx = scr[i][2], by = scr[i][3];
+                const float tt = juce::jlimit(-1.0f, 1.0f, (ax * bx + ay * by) / (bx * bx + by * by + 1e-4f));
+                const float ex = ax - bx * tt, ey = ay - by * tt;
+                scratch = std::max(scratch, (1.0f - cl(std::sqrt(ex * ex + ey * ey) / 0.35f)) * (1.0f - std::fabs(tt)) * 0.5f);
+            }
+            /* a nick in the edge: a little bite of rubber gone */
+            if (nick && inside < 1.6f) {
+                const float nx = nickA < 0.5f ? w * (0.2f + nickA * 1.2f) : w, ny = nickA < 0.5f ? h : h * (0.2f + (nickA - 0.5f) * 1.2f);
+                const float nd = std::sqrt((x - nx) * (x - nx) + (y - ny) * (y - ny));
+                dirt -= (1.0f - cl(nd / 1.6f)) * 0.15f;
+                scratch = std::max(scratch, (1.0f - cl(nd / 1.4f)) * 0.6f);
+            }
+            dirt = cl(dirt);
             const float topEdge = (y > 0.0f && y < 1.6f && inside > 0.4f) ? (1.0f - y / 1.6f) * 0.06f : 0.0f;   /* the upper edge catching the light */
-            const float lum = alb * (0.45f + 0.75f * diff) * (1.0f - dirt) * (1.0f + (hashf(px, py, seed + 7u) - 0.5f) * 0.12f) + spec + topEdge;
+            const float lum = alb * (0.45f + 0.75f * diff) * (1.0f - dirt) * (1.0f + (hashf(px, py, seed + 7u) - 0.5f) * 0.12f) * (1.0f + 0.25f * polish) + spec + topEdge + scratch * 0.022f;
             const float a = cover + (1.0f - cover) * shadow;
             const float lk = lum * lampK;
             const float v = toS(lk * (1.0f + 0.08f * la.E)) * cover / a, vg = toS(lk) * cover / a, vb = toS(lk * (1.0f - 0.06f * la.E)) * cover / a;

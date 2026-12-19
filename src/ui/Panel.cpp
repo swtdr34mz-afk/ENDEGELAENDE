@@ -570,11 +570,12 @@ struct Panel::Fader : juce::Component
 {
     Panel &panel;
     float pos = 0.0f, shown = -9.0f;
-    Fader(Panel &pn) : panel(pn) { setBounds(L::FADER.getSmallestIntegerContainer()); }
+    static constexpr float PAD = 16.0f;   /* room for the cap's shadow: it fades out inside (no box) */
+    Fader(Panel &pn) : panel(pn) { setBounds(L::FADER.expanded(PAD).getSmallestIntegerContainer()); }
     /* as the photos: a long slot with round ends cut into the case, black inside with the rail running along its
        floor; the cap an upright black rounded block (about 2.7 times as tall as wide), matte and sandy, its top rim
        and left edge catching the light, its soft shadow falling down and to the right */
-    juce::Rectangle<float> slot() const { return {6.0f, (float)getHeight() * 0.5f - 5.0f, (float)getWidth() - 12.0f, 10.0f}; }
+    juce::Rectangle<float> slot() const { return {6.0f + PAD, (float)getHeight() * 0.5f - 5.0f, (float)getWidth() - 12.0f - 2.0f * PAD, 10.0f}; }
     static constexpr float CW = 25.0f, CH = 51.0f;
     void paint(juce::Graphics &g) override
     {
@@ -594,10 +595,14 @@ struct Panel::Fader : juce::Component
         const float cx = s.getX() + CW * 0.5f + (s.getWidth() - CW) * pos;
         const auto cap = juce::Rectangle<float>(CW, CH).withCentre({cx, s.getCentreY()});
         const float rr = CW * 0.46f;
-        for (int i = 8; i >= 1; --i) {   /* the shadow: soft, down and to the right, rounded all the way out */
-            const float e = (float)i * 1.1f;
-            g.setColour(juce::Colours::black.withAlpha(0.05f));
-            g.fillRoundedRectangle(cap.translated(3.0f, 4.0f).expanded(e), rr + e);
+        {   /* the shadow: soft, away from the desk lamp, rounded all the way out */
+            const auto la = poly::lampAt((float)getX() + cap.getCentreX(), (float)getY() + cap.getCentreY());
+            const float off = juce::jmin(8.0f, 2.0f + 2.2f * la.reach);
+            for (int i = 8; i >= 1; --i) {
+                const float e = (float)i * 1.1f;
+                g.setColour(juce::Colours::black.withAlpha(0.03f + 0.03f * la.E));
+                g.fillRoundedRectangle(cap.translated(la.dx * off, la.dy * off).expanded(e), rr + e);
+            }
         }
         g.setColour(juce::Colour(0xff0f1011));
         g.fillRoundedRectangle(cap, rr);
@@ -1545,7 +1550,7 @@ std::vector<juce::String> Panel::overlaps() const
     for (auto *o : oleds) r.push_back({"oled", o->getBounds().toFloat().reduced(3.0f)});
     for (auto *gk : grid) r.push_back({"step", gk->body().translated((float)gk->getX(), (float)gk->getY())});
     for (auto *k : keys) r.push_back({k->tip, k->body().translated((float)k->getX(), (float)k->getY())});
-    r.push_back({"fader", fader->getBounds().toFloat().reduced(4.0f, 8.0f)});
+    r.push_back({"fader", fader->getBounds().toFloat().reduced(4.0f + 16.0f, 8.0f + 16.0f)});
     std::vector<juce::String> out;
     for (size_t i = 0; i < r.size(); ++i)
         for (size_t j = i + 1; j < r.size(); ++j)
