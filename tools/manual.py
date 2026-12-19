@@ -10,7 +10,7 @@ MAN = [
  ('R', "STEP 3", "Click the keys of the grid: each row is a track, each key a step. White light: a trig."),
  ('H', "The track columns", ""),
  ('R', "MODEL", "Turn it: the track's next machine (its picture and name show on the OLED; \"A\" in a box: an analog voice). Right click: your DAW's menu (MIDI learn)."),
- ('R', "OLED", "Click: the track plays. Double click: load a sample. Right click: the track's menu (machine list, samples, copy and paste, clear). While a knob turns it shows that knob's value."),
+ ('R', "OLED", "Click: the track plays. Double click: load a sample. Right click: the track's menu (machine list, samples, copy and paste, clear, playmode, generate). While a knob turns it shows that knob's value."),
  ('R', "A B C", "The machine's own three knobs - what they are depends on the machine (the OLED says)."),
  ('R', "PITCH / DECAY", "The machine's tuning and its decay (the amp's decay where the machine has none)."),
  ('R', "LFO / FX1 / FX2", "The LFO's depth, the send to the delay (FX1) and to the reverb (FX2)."),
@@ -25,6 +25,9 @@ MAN = [
  ('R', "METERS", "Every track's level, the top bar red."),
  ('R', "ALT", "Lit: the second functions - Alt + Clear clears the pattern, Alt + Pattern shows the patterns 65-128, Alt + a step: a trigless lock."),
  ('R', "CLEAR", "The held steps, or the selected track's steps. ALT + double click a knob: only that knob's locks off the whole track."),
+ ('R', "PLAYMODE", "Right click a track's OLED (or the track's name in SEQ): Playmode. How the track runs through its steps: FORWARD, REVERSE, PENDULUM, MIRROR, FIRST STEPS, DOUBLESTEP, STEPPER, REPEATER, BREAKER, SWAP, SKIPPER, RANDOM. The steps stay as they are - only the order changes. Every track has its own."),
+ ('R', "GENERATE", "The same menu, Generate: EUCLIDEAN spreads 1 to 16 hits evenly over the track's length; RANDOM fills it at a density from 10 to 90 %; BEAT puts in one track of a style (techno, house, electro, breakbeat, half-time, drum & bass, dembow, minimal) - or the whole style on all 8 tracks. Ctrl+Z (Cmd+Z) takes it back."),
+ ('R', "CHORDS", "Two chord voices: CHORDS (digital: TIMBRE from saw to square, CUTOFF, CUTOFF ENV) on CYMBAL and SAMPLE, CHORDS H (analog-style: CUTOFF, CUTOFF ENV, RESONANCE) on TOM, PERC and SAMPLE. The chord shape (major, minor, 7, m7, maj7, sus2, sus4, power, m9, add9, dim, aug) is the CHD knob in SOUND - lock it per step for a progression."),
  ('R', "COPY TRACKS", "Right click a track's OLED or MODEL: copy the track (its steps and its sound), paste both onto another track, or only the sound."),
  ('R', "SONG / PATTERN / KIT", "SONG: song mode and chains. PATTERN: the grid shows the patterns 1-64 - click one. KIT: the presets."),
  ('R', "REC / PLAY", "REC: the pads (and MIDI notes) you play are recorded. PLAY: start, stop; twice quickly: every tail off at once."),
@@ -47,7 +50,7 @@ MAN = [
  ('P', "ENDEGEL\u00c4NDE by swtdr34mz. Unofficial and independent: not made, endorsed or supported by Polyend. No samples or code of theirs inside.", ""),
 ]
 TIPS = [
- ("Model", "The track's machine. Right click: MIDI learn."), ("Display", "Click: play. Double click: load a sample. Right click: the track's menu."),
+ ("Model", "The track's machine. Right click: MIDI learn."), ("Display", "Click: play. Double click: load a sample. Right click: the track's menu - playmode, generate."),
  ("A", "The machine's first own knob."), ("B", "The machine's second own knob."), ("C", "The machine's third own knob."),
  ("Pitch", "The machine's tuning."), ("Decay", "How long it rings."), ("LFO", "The LFO's depth."),
  ("FX1", "Send to the delay."), ("FX2", "Send to the reverb."), ("Pan", "Left to right."), ("Volume", "The track's level."),
