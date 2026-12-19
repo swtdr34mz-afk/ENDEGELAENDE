@@ -469,7 +469,7 @@ void Engine::trigger(int track, float vel, int note, float lenSec, const Step *s
         const float age = gp(G_AGE);
         v.hitTune = (1.0f + 0.0025f * v.noise()) * std::exp2((v.drift * (0.3f + 1.4f * age) + 9.0f * warm * age) / 1200.0f)
                     * (1.0f + 0.012f * v.acc);   /* an accent bends it up a little, like the 808's */
-        v.hitDec = 1.0f + 0.03f * v.noise();
+        v.hitDec = 1.0f + (0.015f + 0.05f * age) * v.noise();   /* (each hit rings a hair longer or shorter, more with age) */
     }
     /* the sample */
     if (smpT) {
@@ -818,6 +818,8 @@ void Engine::panic()
     dlyHL = dlyHR = dlyLL = dlyLR = 0.0f;
     clkEnv = 0.0f;
     dcL = dcR = dcXL = dcXR = 0.0f;
+    for (int c = 0; c < 2; ++c) anaLo[c] = anaHi[c] = anaPrev[c] = 0.0f;
+    eqL = eqR = 0.0f;
     cmpEnv = 0.0f; cmpGain = 1.0f; scState = scState2 = 0.0f;
 }
 
@@ -984,6 +986,11 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
     /* EQUALIZER: a tilt around 700 Hz, up to 6 dB each way (lows down as the highs come up) */
     const float tilt = bip(gp(G_EQ)), eqA = lpA(700.0f, sr), eqS = 1.0f - std::exp(-1.0f / (0.02f * sr));
     const float scA = lpA(seq == 3 ? 1200.0f : 200.0f, sr);
+    /* ANALOG SUMMING: the mix through a console's output transformer - a soft, slightly lopsided saturation (even
+       harmonics), more weight down low, the top end rolling off a little sooner, the two sides never quite the same */
+    const float anaTarget = gp(G_ANALOG);
+    const float anaLoA = lpA(90.0f, sr);
+    const float anaHiA[2] = {lpA(19000.0f - 6500.0f * anaTarget, sr), lpA((19000.0f - 6500.0f * anaTarget) * 0.965f, sr)};
     const float relLim = co(0.08f, sr);
     float grMax = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -1074,6 +1081,20 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
             const float lo = std::exp(-k * 2.0f), hi = std::exp(k * 2.0f);
             mL = eqL * lo + (mL - eqL) * hi; mR = eqR * lo + (mR - eqR) * hi;
         }
+        anaAmt += eqS * (anaTarget - anaAmt);
+        if (anaAmt > 0.002f) {
+            float *ch[2] = {&mL, &mR};
+            const float drive = 1.0f + 1.6f * anaAmt, bias = 0.10f * anaAmt;
+            for (int c = 0; c < 2; ++c) {
+                float x = *ch[c];
+                anaLo[c] += anaLoA * (x - anaLo[c]);
+                x += anaLo[c] * 0.20f * anaAmt;                       /* the low end: about +1.5 dB below 90 Hz */
+                const float u = drive * x + bias * x * x * (c == 0 ? 1.0f : 0.9f);
+                const float y = (std::fabs(u) < 1.0e-4f ? u : std::tanh(u)) / drive;
+                anaHi[c] += anaHiA[c] * (y - anaHi[c]);              /* the top rolling off */
+                *ch[c] = x + (anaHi[c] - x) * std::min(1.0f, anaAmt * 1.6f);
+            }
+        } else { anaLo[0] = mL; anaLo[1] = mR; anaHi[0] = mL; anaHi[1] = mR; }
         mL *= vol; mR *= vol;
         /* hearing safety: no DC, no broken numbers, nothing above -3 dBFS */
         dcXL += 0.0005f * (mL - dcXL); dcXR += 0.0005f * (mR - dcXR);

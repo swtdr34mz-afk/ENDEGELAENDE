@@ -82,8 +82,13 @@ int slotParam(int t, int machine, int s)
     }
     /* A, B, C: the machine's other knobs in their order, then the filter and the drive */
     const int want = s == K_A ? 0 : (s == K_B ? 1 : 2);
+    /* (a chord voice: its CHORD shape comes first, so it sits on A, right on the panel) */
+    int order[7], no = 0;
+    for (int k = 0; k < 7; ++k) if (kn(k) == "CHD") order[no++] = k;
+    for (int k = 0; k < 7; ++k) if (kn(k) != "CHD") order[no++] = k;
     int n = 0;
-    for (int k = 0; k < 7; ++k) {
+    for (int oi = 0; oi < no; ++oi) {
+        const int k = order[oi];
         if (k == pitch || k == dec || kn(k).isEmpty()) continue;
         if (n++ == want) return pidx(t, TP_SRC0 + k);
     }
@@ -1211,6 +1216,14 @@ void Panel::settingsMenu()
     m.addItem(4, "Separate outputs", true, proc.separateOuts() != nullptr && proc.separateOuts()->getValue() > 0.5f);
     m.addItem(5, "MIDI: channel 1-8 plays track 1-8", true, proc.multiMap.load());
     m.addItem(7, "FREE RUN: tracks keep counting across DAW loops and restarts", true, proc.freeRun.load());
+    {   /* the analog character: the circuits' age and the summing stage together */
+        juce::PopupMenu an;
+        static const char *const AN[5] = {"OFF: clean", "LIGHT", "WARM (default)", "HOT", "WRECKED"};
+        static const float AGE[5] = {0.0f, 0.2f, 0.35f, 0.6f, 0.9f}, SUM[5] = {0.0f, 0.3f, 0.55f, 0.8f, 1.0f};
+        const float a = proc.value(gidx(G_AGE)), sm = proc.value(gidx(G_ANALOG));
+        for (int i = 0; i < 5; ++i) an.addItem(20 + i, AN[i], true, std::fabs(a - AGE[i]) < 0.01f && std::fabs(sm - SUM[i]) < 0.01f);
+        m.addSubMenu("Analog character", an);
+    }
     m.addSeparator();
     m.addItem(6, "Clear both X0Y states");
     m.showMenuAsync(juce::PopupMenu::Options(), [this](int r) {
@@ -1221,6 +1234,13 @@ void Panel::settingsMenu()
         if (r == 4 && proc.separateOuts() != nullptr) proc.separateOuts()->setValueNotifyingHost(proc.separateOuts()->getValue() > 0.5f ? 0.0f : 1.0f);
         if (r == 5) proc.multiMap.store(!proc.multiMap.load());
         if (r == 7) { proc.freeRun.store(!proc.freeRun.load()); message(sel(), "FREE RUN", proc.freeRun.load() ? "ON" : "OFF"); }
+        if (r >= 20 && r < 25) {
+            static const char *const AN[5] = {"OFF", "LIGHT", "WARM", "HOT", "WRECKED"};
+            static const float AGE[5] = {0.0f, 0.2f, 0.35f, 0.6f, 0.9f}, SUM[5] = {0.0f, 0.3f, 0.55f, 0.8f, 1.0f};
+            proc.setValue(gidx(G_AGE), AGE[r - 20]);
+            proc.setValue(gidx(G_ANALOG), SUM[r - 20]);
+            message(sel(), "ANALOG", AN[r - 20]);
+        }
         if (r == 6) for (auto &st : proc.xoy) for (auto &tr : st) for (float &x : tr) x = std::numeric_limits<float>::quiet_NaN();
     });
 }
