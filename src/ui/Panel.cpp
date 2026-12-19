@@ -268,7 +268,7 @@ struct Panel::Knob : juce::Component
         const float a = angle();
         if (dfui::stale(cache, cacheScale, density) || std::fabs(a - cacheAngle) > 0.004f) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = poly::knob(d, dark, dot, seed, sc, a);
+            cache = poly::knob(d, dark, dot, seed, sc, a, getBounds().toFloat().getCentre());
             cacheAngle = a;
             cacheScale = sc;
         }
@@ -415,7 +415,7 @@ struct Panel::Model : juce::Component
         const float density = physScale(g);
         if (dfui::stale(cache, cacheScale, density) || std::fabs(angle - cacheAngle) > 0.02f) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = poly::knob(d, false, false, seed, sc, angle);
+            cache = poly::knob(d, false, false, seed, sc, angle, getBounds().toFloat().getCentre());
             cacheAngle = angle;
             cacheScale = sc;
         }
@@ -681,7 +681,7 @@ struct Panel::GridKey : juce::Component
         const float pr = isMouseButtonDown() ? 1.0f : 0.0f;
         if (dfui::stale(cache, cacheScale, density) || pr != cachePressed) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = poly::key(w, h, seedOf(row * 16 + col, 5), sc, pr);
+            cache = poly::key(w, h, seedOf(row * 16 + col, 5), sc, pr, getBounds().toFloat().getCentre());
             cacheScale = sc;
             cachePressed = pr;
         }
@@ -758,7 +758,7 @@ struct Panel::Key : juce::Component
         const float pr = isMouseButtonDown() ? 1.0f : 0.0f;
         if (dfui::stale(cache, cacheScale, density) || pr != cachePressed) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = poly::key(w, h, seed, sc, pr);
+            cache = poly::key(w, h, seed, sc, pr, getBounds().toFloat().getCentre());
             cacheScale = sc;
             cachePressed = pr;
         }

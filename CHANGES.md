@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A desk lamp lights the panel: a warm pool and a soft sheen near it, every knob's and key's shadow falling away from it - longer the further away.
 
 ## 1.3
 - Playmodes: every track runs its steps its own way - forward, reverse, pendulum, mirror, first steps, doublestep, stepper, repeater, breaker, swap, skipper, random (right click the OLED).

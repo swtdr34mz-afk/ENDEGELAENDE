@@ -76,7 +76,13 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
             const float lx = x / w, ly = y / h;
             /* the light: a big soft source up and to the left - the back of the case brightest, falling off toward
                the front and the right, with a broad lighter band across the upper middle */
-            const float broad = 0.90f + 0.12f * (1.0f - ly) + 0.06f * (1.0f - lx) + 0.06f * std::exp(-((ly - 0.32f) * (ly - 0.32f)) * 14.0f);
+            /* the desk lamp: a warm pool, strong near it and falling off across the case; where its light mirrors in the
+               matte metal (close to it, up left) a broad soft sheen - patchy, as bead-blasting scatters it */
+            const LampAt la = lampAt(x, y);
+            const float broad = 0.52f + 0.72f * la.E + 0.0f * ly * lx;
+            const V Ld = nrm({LX - x, LY - y, LH});
+            const float hz = (Ld.z + 1.0f) / std::sqrt(Ld.x * Ld.x + Ld.y * Ld.y + (Ld.z + 1.0f) * (Ld.z + 1.0f));
+            const float sheen = (std::pow(hz, 26.0f) * 0.55f + std::pow(hz, 8.0f) * 0.10f) * (0.55f + 0.45f * fbm(x * 0.012f + 9.0f, y * 0.012f, seed + 77u));
             const float cloud = (fbm(x * 0.010f, y * 0.010f, seed + 3u) - 0.5f) * 0.05f;      /* the anodising not quite even */
             const float sm = sstep(0.64f, 0.80f, fbm(x * 0.022f + 40.0f, y * 0.022f, seed + 41u)) * sstep(0.5f, 0.75f, vnoise(x * 0.09f, y * 0.09f, seed + 43u));
             const float grain = (hashf(px, py, seed + 19u) - 0.5f) * 0.22f + (vnoise(x * 5.0f, y * 5.0f, seed) - 0.5f) * 0.14f
@@ -84,6 +90,9 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
             const float grime = (1.0f - sstep(0.0f, 24.0f, dist)) * 0.10f;
             float k = (0.92f * broad + cloud + edgeLit) * (1.0f + grain * (1.0f - 0.6f * sm)) * (1.0f - grime) * (1.0f - 0.03f * sm);
             float r = base[0] * k, gg = base[1] * k, b = base[2] * k;
+            /* the lamp's warmth (a halogen's yellow) where it falls, and its sheen on top */
+            r *= 1.0f + 0.20f * la.E; gg *= 1.0f + 0.06f * la.E; b *= 1.0f - 0.16f * la.E;
+            r += sheen * 0.30f; gg += sheen * 0.25f; b += sheen * 0.17f;
             const float speck = hashf(px, py, seed + 11u);
             if (speck < 0.0004f) { r *= 0.7f; gg *= 0.7f; b *= 0.7f; }
             const float a = cover;
@@ -97,8 +106,10 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
 /* After the original's photos: a machined, bead-blasted cylinder - matte, no gloss, a fine sandy grain; the light a
    big softbox above and a little in front, so the top is evenly lit, a thin bright chamfer runs round its lower edge,
    the side shows below it in shadow, and the knob throws a long, very soft shadow down onto the case. */
-juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, float angle)
+juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, float angle, juce::Point<float> at)
 {
+    const LampAt la = lampAt(at.x, at.y);
+    const float ldx = la.dx, ldy = la.dy;
     const float m = knobMargin(d), S = d + 2.0f * m;
     const int N = juce::jmax(4, (int)std::lround(S * sc));
     auto img = newImage(N, N);
@@ -120,11 +131,15 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
             /* the shadow: long and soft, straight down (the light above and in front), a dark contact line */
             /* (the light up and to the left: the shadow falls down and to the right, long, its edge very soft; it has
                faded out completely a good way inside the picture - no box) */
-            const float sx0 = x - R * 0.42f, sy0 = y - R * 0.62f;
-            const float sd = std::sqrt(sx0 * sx0 * 0.85f + sy0 * sy0 * 0.62f);
-            const float soft = (1.0f - sstep(R * 0.35f, R * 1.55f, sd)) * 0.60f;
+            /* (now from the desk lamp: away from it, longer the further the knob stands from it, softer and paler
+               with the distance; it still fades out well inside the picture) */
+            const float off = std::min(R * 0.55f * la.reach, R * 1.3f) + R * 0.12f;
+            const float sx0 = x - ldx * off, sy0 = y - ldy * off;
+            const float su = sx0 * ldx + sy0 * ldy, sw = -sx0 * ldy + sy0 * ldx;
+            const float sd = std::sqrt(su * su * 0.55f + sw * sw * 0.90f);
+            const float soft = (1.0f - sstep(R * 0.30f, R * (1.35f + 0.25f * std::min(2.0f, la.reach)), sd)) * (0.34f + 0.50f * la.E);
             const float cd = std::sqrt(x * x + (y - footY) * (y - footY));
-            const float dirC = cl(0.15f + 0.85f * (x * 0.45f + (y - footY) * 0.89f) / (cd + 1e-4f));   /* (only on the lower right: the light comes from the upper left) */
+            const float dirC = cl(0.15f + 0.85f * (x * ldx + (y - footY) * ldy) / (cd + 1e-4f));   /* (only on the side away from the lamp) */
             const float contact = (1.0f - sstep(R * 0.98f, R * 1.12f, cd)) * 0.50f * dirC;
             const float around = (1.0f - sstep(R * 0.95f, R * 1.6f, cd)) * 0.10f;
             const float shadow = 1.0f - (1.0f - soft) * (1.0f - contact) * (1.0f - around);
@@ -143,9 +158,10 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
                        darker; the disc itself falls off softly from the upper left to the lower right */
                     const float bev = sstep(R * 0.88f, R * 0.985f, rt);
                     const float ang = std::atan2(ty0, x);                     /* 0 right, +pi/2 down */
-                    const float below = std::max(0.0f, std::sin(ang));        /* 1 at the bottom of the rim */
-                    const float upRight = std::max(0.0f, std::cos(ang - 0.25f * 3.14159f - 3.14159f) ) ;
-                    float k = 0.90f - 0.06f * (x + ty0) / R;
+                    const float face = std::cos(ang) * ldx + std::sin(ang) * ldy;   /* +1: the rim away from the lamp */
+                    const float below = std::max(0.0f, -face * 0.7f + std::max(0.0f, std::sin(ang)) * 0.45f);   /* the rim toward the lamp catches it (and a little the front) */
+                    const float upRight = std::max(0.0f, face);
+                    float k = 0.90f - 0.07f * (x * ldx + ty0 * ldy) / R;
                     k += bev * (0.38f * below * below * (1.0f - sstep(R * 0.95f, R * 0.985f, rt) * 0.4f) - 0.06f * std::max(0.0f, -std::sin(ang)) * std::max(0.0f, std::cos(ang)));
                     k -= 0.04f * bev * upRight;
                     const float th = std::exp(-((x - tx) * (x - tx) + (ty0 - ty) * (ty0 - ty)) / (R * R * 0.15f)) * wear;
@@ -172,16 +188,20 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
             const float a = body + (1.0f - body) * shadow;
             if (a <= 0.002f) { bd.setPixelColour(px, py, juce::Colours::transparentBlack); continue; }
             const float k = body / a;
-            const float tint = dark ? 1.0f : 1.01f;
-            bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(toS(lum) * k, toS(lum) * k, toS(lum * tint) * k, a));
+            /* the lamp: brighter and warmer near it */
+            const float lampK = 0.66f + 0.52f * la.E;
+            const float lr = lum * lampK * (1.0f + 0.16f * la.E), lg = lum * lampK * (1.0f + 0.04f * la.E), lb = lum * lampK * (1.0f - 0.14f * la.E) * (dark ? 1.0f : 1.01f);
+            bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(toS(lr) * k, toS(lg) * k, toS(lb) * k, a));
         }
     });
     return img;
 }
 
 /* ------------------------------------------------------------------------------------------------ a rubber key */
-juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed)
+juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed, juce::Point<float> at)
 {
+    const LampAt la = lampAt(at.x, at.y);
+    const float lampK = 0.70f + 0.48f * la.E;
     const float M = KEY_MARGIN, TW = w + 2 * M, TH = h + 2 * M;
     const int W = (int)std::lround(TW * sc), H = (int)std::lround(TH * sc);
     auto img = newImage(W, H);
@@ -195,7 +215,7 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed)
             const float inside = (qx > 0 && qy > 0) ? rad - std::sqrt(qx * qx + qy * qy) : std::min(std::min(x, w - x), std::min(y, h - y));
             const float cover = cl(inside * sc + 0.5f);
             /* its shadow in the well: a dark rim below and right */
-            const float sxq = x - 0.8f, syq = y - 1.2f;
+            const float sxq = x - la.dx * std::min(2.4f, 0.9f + 0.5f * la.reach), syq = y - la.dy * std::min(2.4f, 0.9f + 0.5f * la.reach);
             const float qx2 = std::max(std::max(rad - sxq, sxq - (w - rad)), 0.0f), qy2 = std::max(std::max(rad - syq, syq - (h - rad)), 0.0f);
             const float in2 = (qx2 > 0 && qy2 > 0) ? rad - std::sqrt(qx2 * qx2 + qy2 * qy2) : std::min(std::min(sxq, w - sxq), std::min(syq, h - syq));
             const float shadow = cl((in2 + 2.5f) / 2.5f) * 0.8f * (1.0f - pressed * 0.5f);
@@ -219,8 +239,9 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed)
             const float topEdge = (y > 0.0f && y < 1.6f && inside > 0.4f) ? (1.0f - y / 1.6f) * 0.06f : 0.0f;   /* the upper edge catching the light */
             const float lum = alb * (0.45f + 0.75f * diff) * (1.0f - dirt) * (1.0f + (hashf(px, py, seed + 7u) - 0.5f) * 0.12f) + spec + topEdge;
             const float a = cover + (1.0f - cover) * shadow;
-            const float v = toS(lum) * cover / a;
-            bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(v, v, v * 1.02f, a));
+            const float lk = lum * lampK;
+            const float v = toS(lk * (1.0f + 0.08f * la.E)) * cover / a, vg = toS(lk) * cover / a, vb = toS(lk * (1.0f - 0.06f * la.E)) * cover / a;
+            bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(v, vg, vb * 1.02f, a));
         }
     });
     return img;
