@@ -176,8 +176,9 @@ public:
     float scene[NSCENE][hz::NTR][hz::NLOCKABLE];  /* NaN: not in the scene */
     float perf[NSCENE][hz::NTR][hz::NLOCKABLE];   /* depth (-1..1), 0: not in the macro */
     std::atomic<int> sceneOn{-1};
-    /* X0Y: the fader fades from scene X to scene Y (-1: the kit as it is); a held scene still wins */
-    std::atomic<int> xoyX{-1}, xoyY{0};
+    /* X0Y: two states of the track knobs (NaN: not in it); the fader in the middle (0) is the kit as it is, at -1
+       state X, at +1 state Y, in between a morph. A held scene still wins. */
+    float xoy[2][hz::NTR][hz::NLOCKABLE];
     std::atomic<float> xoyPos{0.0f};
     float engineSceneVal(int t, int q) const;   /* (the snapshot's check: what the engine was given) */
     std::atomic<float> perfAmt[NSCENE];

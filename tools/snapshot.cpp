@@ -257,18 +257,17 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             pn.group = 0; pn.page = 0;
         }
-        {   /* X0Y: the fader at Y plays scene Y's value, half way half of it, at X the kit again */
+        {   /* X0Y: the middle plays the kit (no state), at Y state Y, half way half of it, at X (no X state) the kit */
             const int q = hz::TP_F_FRQ, t = 0;
-            for (int k = 0; k < HzProcessor::NSCENE; ++k) proc.scene[k][t][q] = std::numeric_limits<float>::quiet_NaN();
-            proc.scene[3][t][q] = 0.2f;
+            for (auto &st : proc.xoy) for (auto &tr : st) for (float &x : tr) x = std::numeric_limits<float>::quiet_NaN();
+            proc.xoy[1][t][q] = 0.2f;
             proc.setValue(hz::pidx(t, q), 1.0f);
-            proc.xoyX.store(-1); proc.xoyY.store(3);
             auto at = [&](float pos) { proc.xoyPos.store(pos); proc.processBlock(buf, midi); return proc.engineSceneVal(t, q); };
-            const float y = at(1.0f), h = at(0.5f), x = at(0.0f);
-            const bool ok = std::fabs(y - 0.2f) < 1e-4f && std::fabs(h - 0.6f) < 1e-4f && std::fabs(x - 1.0f) < 1e-4f;
-            std::printf("X0Y fader: %s (Y %.2f, half %.2f, X %.2f)\n", ok ? "passed" : "FAILED", y, h, x);
+            const float y = at(1.0f), h = at(0.5f), o = at(0.0f), x = at(-1.0f);
+            const bool ok = std::fabs(y - 0.2f) < 1e-4f && std::fabs(h - 0.6f) < 1e-4f && std::isnan(o) && std::isnan(x);
+            std::printf("X0Y fader: %s (Y %.2f, half %.2f, middle %s, X %s)\n", ok ? "passed" : "FAILED", y, h, std::isnan(o) ? "kit" : "?", std::isnan(x) ? "kit" : "?");
             fails += ok ? 0 : 1;
-            proc.xoyY.store(0); proc.xoyPos.store(0.0f); proc.scene[3][t][q] = std::numeric_limits<float>::quiet_NaN();
+            proc.xoyPos.store(0.0f); proc.xoy[1][t][q] = std::numeric_limits<float>::quiet_NaN();
         }
         {   /* DRAG AND DROP (a file from the explorer, the finder or D4WN's sample browser): a WAV dropped on the
                HT pad becomes HT's sample; a text file is turned away */

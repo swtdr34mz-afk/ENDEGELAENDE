@@ -77,16 +77,23 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
                 n = nrm({n.x + ex * t * 1.4f, n.y + ey * t * 1.4f, n.z});
             }
             const float diff = std::max(0.0f, dot(n, LIGHT));
-            /* the lamp in the matte metal: a broad soft brightening, strongest up left, fading over the face */
+            /* the lamp in the matte metal: a broad soft reflection up left (anodised aluminium is a little glossy),
+               fading over the face; under it a wider glow of the room */
             const float lx = x / w, ly = y / h;
-            const float pool = std::exp(-((lx - 0.18f) * (lx - 0.18f) * 3.2f + (ly - 0.05f) * (ly - 0.05f) * 2.6f));
-            const float spec = std::pow(std::max(0.0f, dot(n, HALF)), 22.0f) * (0.10f + 0.22f * pool);
+            const float pool = std::exp(-((lx - 0.20f) * (lx - 0.20f) * 5.5f + (ly - 0.10f) * (ly - 0.10f) * 4.5f));
+            const float glow = std::exp(-((lx - 0.35f) * (lx - 0.35f) * 1.2f + (ly - 0.2f) * (ly - 0.2f) * 1.0f));
+            const float nh = std::max(0.0f, dot(n, HALF));
+            /* grease: a few thumb-sized smudges and wipe marks - only a change in the sheen, a hair darker */
+            const float sm = sstep(0.62f, 0.78f, fbm(x * 0.022f + 40.0f, y * 0.022f, seed + 41u)) * sstep(0.45f, 0.7f, vnoise(x * 0.09f, y * 0.09f, seed + 43u));
+            const float spec = std::pow(nh, 18.0f - 4.0f * sm) * (0.06f + 0.24f * pool + 0.015f * sm);
             /* the anodising isn't perfectly even, and years of hands: a faint polish low in the middle, grime at the edges */
             const float cloud = fbm(x * 0.012f, y * 0.012f, seed + 3u) - 0.5f;
             const float polish = std::exp(-((lx - 0.5f) * (lx - 0.5f) * 6.0f + (ly - 0.78f) * (ly - 0.78f) * 14.0f)) * 0.05f;
             const float grime = (1.0f - sstep(0.0f, 30.0f, dist)) * 0.18f;
+            const float vign = 1.0f - 0.16f * sstep(0.35f, 1.0f, std::sqrt((lx - 0.3f) * (lx - 0.3f) + (ly - 0.25f) * (ly - 0.25f) * 1.3f));
             const float speck = hashf(px, py, seed + 11u);
-            float k = 0.55f + 0.62f * diff + 0.10f * pool + cloud * 0.07f + polish;
+            const float micro = (hashf(px, py, seed + 19u) - 0.5f) * 0.03f;   /* the blasting's tiny dents, below the pixel */
+            float k = (0.44f + 0.58f * diff + 0.05f * glow + cloud * 0.06f + polish) * vign * (1.0f + micro) * (1.0f - 0.04f * sm);
             k *= 1.0f - grime;
             float r = base[0] * k + spec, gg = base[1] * k + spec, b = base[2] * k + spec * 1.03f;
             if (speck < 0.0004f) { r *= 0.75f; gg *= 0.75f; b *= 0.75f; }           /* a dark fleck in the grain */
@@ -121,9 +128,11 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
             /* the shadow on the face: soft, down and right of the knob (the lamp up left), and a dark contact ring */
             const float sx = x - R * 0.26f, sy = y - R * 0.24f;
             const float sd = std::sqrt(sx * sx + sy * sy);
-            float shadow = (1.0f - sstep(R * 0.75f, R * 1.32f, sd)) * 0.55f;
             const float cd = std::sqrt(x * x + (y - sideBase) * (y - sideBase));
-            shadow = std::max(shadow, (1.0f - sstep(R * 0.96f, R * 1.12f, cd)) * 0.75f);
+            const float pen = (1.0f - sstep(R * 0.7f, R * 1.38f, sd)) * 0.48f;        /* the lamp's soft shadow */
+            const float ao = (1.0f - sstep(R * 0.98f, R * 1.22f, cd)) * 0.62f;         /* the dark ring where it meets the face */
+            const float sky = (1.0f - sstep(R * 0.9f, R * 1.6f, cd)) * 0.16f;          /* the room's light, blocked all round */
+            float shadow = 1.0f - (1.0f - pen) * (1.0f - ao) * (1.0f - sky);
             /* the top and the side */
             const float ty0 = y - sideTop;
             const float rt = std::sqrt(x * x + ty0 * ty0);
@@ -136,36 +145,51 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
                 const float ax = x / R;
                 V n = nrm({ax, 0.55f, 0.2f});
                 const float diffS = std::max(0.0f, dot(n, LIGHT)) * 0.6f + 0.12f;
-                const float streak = (vnoise(x * 5.0f, 0.0f, seed + 9u) - 0.5f) * 0.08f;   /* the turning lines on the side */
-                sideL = albedo * (diffS + streak) * 0.75f + std::pow(std::max(0.0f, dot(n, HALF)), 12.0f) * (dark ? 0.04f : 0.10f);
+                const float streak = (vnoise(x * 7.0f, 0.0f, seed + 9u) - 0.5f) * 0.035f;   /* the turning lines on the side */
+                const float foot = sstep(sideTop, sideBase + R * 0.05f, y - std::sqrt(std::max(0.0f, R * R - x * x)) + R);   /* darker toward the face */
+                sideL = albedo * (diffS + 0.10f + streak) * (0.85f - 0.25f * foot) + std::pow(std::max(0.0f, dot(n, HALF)), 12.0f) * (dark ? 0.05f : 0.12f);
             }
             float topL = 0.0f;
             if (topCover > 0.0f) {
-                /* the flat top, then a soft fillet over the last fifth of the radius */
-                const float f0 = R * 0.74f;
+                /* the flat top, then a soft fillet over the last quarter of the radius */
+                const float f0 = R * 0.72f;
                 V n{0, 0, 1};
+                float fil = 0.0f;
                 if (rt > f0) {
-                    const float t = cl((rt - f0) / (R * 0.975f - f0));
-                    const float phi = t * t * 1.25f;
+                    fil = cl((rt - f0) / (R * 0.975f - f0));
+                    const float phi = fil * fil * 1.35f;
                     n = nrm({std::sin(phi) * x / (rt + 1e-4f), std::sin(phi) * ty0 / (rt + 1e-4f), std::cos(phi)});
                 }
-                /* the bead-blasted grain (finer than the case's, turned per knob) */
-                const float gx = vnoise(x * 4.5f + tone * 90.0f, y * 4.5f, seed + 13u) - 0.5f, gy = vnoise(x * 4.5f - 31.0f, y * 4.5f, seed + 17u) - 0.5f;
-                n = nrm({n.x + gx * 0.16f, n.y + gy * 0.16f, n.z});
-                const float diff = std::max(0.0f, dot(n, LIGHT));
+                /* the bead-blasted grain (finer than the case's, turned per knob) and its sparkle-free micro tone */
+                const float gx = vnoise(x * 5.5f + tone * 90.0f, y * 5.5f, seed + 13u) - 0.5f, gy = vnoise(x * 5.5f - 31.0f, y * 5.5f, seed + 17u) - 0.5f;
+                n = nrm({n.x + gx * 0.10f, n.y + gy * 0.10f, n.z});
+                const float micro = (hashf(px, py, seed + 5u) - 0.5f) * (dark ? 0.05f : 0.035f);
+                /* the lamp: a broad softbox (wrapped diffuse), the room's light from above, the softbox's wide
+                   reflection on the fillet (a bright crescent up left, a dark one down right) and a small glint */
+                const float ndl = dot(n, LIGHT);
+                const float diff = std::max(0.0f, (ndl + 0.25f) / 1.25f);
+                const float room = 0.18f + 0.14f * (-n.y) + 0.06f * n.z;
                 const float thumb = std::exp(-((x - tx) * (x - tx) + (ty0 - ty) * (ty0 - ty)) / (R * R * 0.12f));
-                const float spec = std::pow(std::max(0.0f, dot(n, HALF)), dark ? 9.0f : 16.0f) * (dark ? 0.06f + 0.06f * thumb : 0.16f + 0.10f * thumb);
-                const float occl = 1.0f - 0.25f * sstep(R * 0.80f, R * 0.975f, rt);   /* the fillet a little darker */
-                const float grime = sstep(R * 0.86f, R * 0.96f, rt) * grimeAmt * (vnoise(std::atan2(ty0, x) * 6.0f, 0.0f, seed + 21u)) * (dark ? 0.0f : 0.22f);
-                topL = albedo * (0.30f + 0.80f * diff) * occl * (1.0f - grime) + spec;
-                if (dark) topL += albedo * 0.08f * (hashf(px, py, seed) - 0.5f);   /* the black anodising's sparkle-free grain */
-                /* the dot: sunk into the top, a darker grey with the lamp's edge on its far side */
+                const float nh = std::max(0.0f, dot(n, HALF));
+                const float sheen = std::pow(nh, dark ? 7.0f : 10.0f) * (dark ? 0.07f + 0.05f * thumb : 0.13f + 0.08f * thumb);
+                const float rim = fil * std::pow(nh, 4.0f) * (dark ? 0.10f : 0.22f);
+                const float glint = std::pow(nh, 90.0f) * (dark ? 0.18f : 0.28f) * (0.6f + 0.4f * fil);
+                /* the fillet: darker where it turns away (occlusion), a polished ring where fingers grip it,
+                   grime packed in on the lower side */
+                const float occl = 1.0f - 0.30f * sstep(R * 0.80f, R * 0.975f, rt) * (0.5f + 0.5f * std::max(0.0f, ty0 / R + 0.3f));
+                const float grip = sstep(0.55f, 0.85f, fil) * (1.0f - sstep(0.85f, 1.0f, fil)) * vnoise(std::atan2(ty0, x) * 9.0f, 1.0f, seed + 23u);
+                const float grime = sstep(R * 0.86f, R * 0.97f, rt) * grimeAmt * vnoise(std::atan2(ty0, x) * 6.0f, 0.0f, seed + 21u) * (dark ? 0.15f : 0.28f) * (0.4f + 0.6f * sstep(-0.2f, 0.6f, ty0 / R));
+                topL = albedo * (room + 0.78f * diff) * occl * (1.0f - grime) * (1.0f + micro) + sheen + rim + glint + grip * (dark ? 0.02f : 0.05f);
+                if (dark) topL += albedo * 0.10f * (hashf(px, py, seed) - 0.5f);
+                /* the dot: sunk into the top - its upper wall in shadow, its lower wall catching the lamp */
                 if (dot_) {
                     const float dd = std::sqrt((x - dX) * (x - dX) + (y - dY) * (y - dY));
                     const float dc = cl((dotR - dd) / aa + 0.5f);
                     if (dc > 0.0f) {
-                        const float rim = sstep(dotR * 0.5f, dotR, dd) * std::max(0.0f, ((x - dX) * 0.6f + (y - dY) * 0.7f) / dotR);
-                        const float dl = dark ? toL(0.88f) * (0.7f + 0.3f * diff) : toL(0.50f) * (0.78f + 0.2f * rim);
+                        const float wall = sstep(dotR * 0.45f, dotR, dd);
+                        const float side = ((x - dX) * 0.6f + (y - dY) * 0.75f) / (dotR + 1e-4f);   /* + toward the lower right */
+                        float dl = dark ? toL(0.86f) * (0.75f + 0.25f * diff) : toL(0.44f);
+                        dl *= 1.0f + wall * 0.35f * side;
                         topL = topL * (1.0f - dc) + dl * dc;
                     }
                 }

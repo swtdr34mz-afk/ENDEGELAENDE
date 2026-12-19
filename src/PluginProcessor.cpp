@@ -61,6 +61,7 @@ HzProcessor::HzProcessor()
     for (auto &l : level) l.store(0.0f);
     for (auto &a : perfAmt) a.store(0.0f);
     for (auto &s : scene) for (auto &t : s) for (float &x : t) x = NaNf;
+    for (auto &s : xoy) for (auto &t : s) for (float &x : t) x = NaNf;
     std::memset(perf, 0, sizeof perf);
     pats.resize(NPAT);
     engine->prepare(48000.0f);
@@ -560,18 +561,15 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     const int sc = sceneOn.load();
     const float qp = quickPerf.load();
     const float mo = morphB.empty() ? 0.0f : morph.load();
-    const int xx = xoyX.load(), xy = xoyY.load();
     const float xp = xoyPos.load();
+    const int xs = xp < 0.0f ? 0 : 1;
+    const float xa = std::fabs(xp);
     for (int tr_ = 0; tr_ < NTR; ++tr_)
         for (int q = 0; q < NLOCKABLE; ++q) {
             e.sceneVal[tr_][q] = sc >= 0 ? scene[sc][tr_][q] : NaNf;
-            if (sc < 0 && (xx >= 0 || xy >= 0)) {   /* X0Y: between scene X and scene Y */
+            if (sc < 0 && xa > 0.0005f && !std::isnan(xoy[xs][tr_][q])) {   /* X0Y: from the kit toward state X or Y */
                 const float base = value(pidx(tr_, q));
-                const float sx = xx >= 0 ? scene[xx][tr_][q] : NaNf, sy = xy >= 0 ? scene[xy][tr_][q] : NaNf;
-                if (!std::isnan(sx) || !std::isnan(sy)) {
-                    const float vx = std::isnan(sx) ? base : sx, vy = std::isnan(sy) ? base : sy;
-                    e.sceneVal[tr_][q] = vx + (vy - vx) * xp;
-                }
+                e.sceneVal[tr_][q] = base + (xoy[xs][tr_][q] - base) * xa;
             }
             float add = 0.0f;
             for (int m = 0; m < NSCENE; ++m) {
@@ -993,7 +991,7 @@ juce::ValueTree HzProcessor::projectTree() const
     t.setProperty("accentGhost", accentGhost.load(), nullptr);
     t.setProperty("rndSlew", rndSlew.load(), nullptr);
     t.setProperty("cmpKey", cmpKey.load(), nullptr);
-    t.setProperty("xoyX", xoyX.load(), nullptr); t.setProperty("xoyY", xoyY.load(), nullptr); t.setProperty("xoyPos", (double)xoyPos.load(), nullptr);
+    t.setProperty("xoy", blob(xoy, sizeof xoy), nullptr); t.setProperty("xoyPos", (double)xoyPos.load(), nullptr);
     t.setProperty("sampleSteps", sampleSteps.load(), nullptr);
     t.setProperty("padScale", padScale.load(), nullptr);
     t.setProperty("padFold", padFold.load(), nullptr);
@@ -1070,9 +1068,9 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
     accentGhost.store((bool)t.getProperty("accentGhost", false));
     rndSlew.store((bool)t.getProperty("rndSlew", false));
     cmpKey.store(juce::jlimit(-1, NTR - 1, (int)t.getProperty("cmpKey", -1)));
-    xoyX.store(juce::jlimit(-1, NSCENE - 1, (int)t.getProperty("xoyX", -1)));
-    xoyY.store(juce::jlimit(-1, NSCENE - 1, (int)t.getProperty("xoyY", 0)));
-    xoyPos.store(juce::jlimit(0.0f, 1.0f, (float)(double)t.getProperty("xoyPos", 0.0)));
+    if (!unblob(t.getProperty("xoy").toString(), xoy, sizeof xoy))
+        for (auto &s : xoy) for (auto &tr_ : s) for (float &x : tr_) x = NaNf;
+    xoyPos.store(juce::jlimit(-1.0f, 1.0f, (float)(double)t.getProperty("xoyPos", 0.0)));
     sampleSteps.store(juce::jlimit(0, 64, (int)t.getProperty("sampleSteps", 16)));
     padScale.store(juce::jlimit(0, NPADSCALE - 1, (int)t.getProperty("padScale", 0)));
     padFold.store((bool)t.getProperty("padFold", true));
