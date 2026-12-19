@@ -64,10 +64,19 @@ struct Step {
     void clearLock(int p);
     void clear() { *this = Step(); }
 };
+constexpr uint8_t PLAY_TAG = 0xA5;
+enum PlayMode : uint8_t { PM_FORWARD, PM_REVERSE, PM_PENDULUM, PM_MIRROR, PM_FIRST, PM_DOUBLE, PM_STEPPER, PM_REPEATER,
+                          PM_BREAKER, PM_SWAP, PM_SKIPPER, PM_RANDOM, NPLAY };
+extern const char *const PLAY_NAME[NPLAY];
+extern const char *const PLAY_INFO[NPLAY];
+/* the step a playmode plays at tick k of a track of len steps */
+int playStep(int mode, long k, int len, int track);
 struct TrackSeq {
     Step s[NSTEP];
     uint8_t length = 16;        /* 1..64 */
     uint8_t speed = 4;          /* index into SPEED_VALUES (4: 1x) */
+    uint8_t play = 0;           /* the playmode (PLAY_NAME); in what used to be padding, so old saves still load */
+    uint8_t playTag = PLAY_TAG; /* PLAY_TAG: play is real (old saves had anything here) */
 };
 struct Pattern {
     TrackSeq t[NTR];
@@ -76,6 +85,13 @@ struct Pattern {
 };
 /* the euclidean way: pulses spread as evenly as can be over steps, turned by rotate; the track's length becomes steps */
 void euclid(TrackSeq &ts, int pulses, int steps, int rotate);
+/* the generators: random trigs at a density (0..1); a beat from the style book for one track */
+void randomFill(TrackSeq &ts, float density, uint32_t seed);
+constexpr int NBEAT = 8;
+extern const char *const BEAT_NAME[NBEAT];
+void beatFill(TrackSeq &ts, int track, int style);
+/* a track's playmode, made safe (old saves: forward) */
+inline int playOf(const TrackSeq &ts) { return ts.playTag == PLAY_TAG && ts.play < NPLAY ? ts.play : PM_FORWARD; }
 constexpr int NPOOL = 128;
 struct PoolSound {
     bool used = false;

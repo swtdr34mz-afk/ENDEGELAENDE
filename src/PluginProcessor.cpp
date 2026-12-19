@@ -637,7 +637,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
                 const double sl = 0.25 / SPEED_VALUES[std::min<int>(e.pat.t[h.track].speed, 6)];
                 const double pos = t.ppq / sl;
                 const long near = std::lround(pos);
-                const int st = (int)(((near % std::max(1, len)) + len) % std::max(1, len));
+                const int st = len > 0 ? e.stepIndex(h.track, near) : 0;   /* (where the playmode is right now) */
                 /* QUANTIZE off (the Rytm's default): the hit keeps its micro timing */
                 const bool q = value(hz::gidx(hz::G_QUANT)) > 0.5f;
                 const int micro = q ? 0 : juce::jlimit(-23, 23, (int)std::lround((pos - (double)near) * 24.0));
@@ -932,6 +932,7 @@ bool unblob(const juce::String &s, void *p, size_t n)
 juce::ValueTree HzProcessor::projectTree() const
 {
     juce::ValueTree t("ENDEGELAENDE");
+    t.setProperty("mlv", 2, nullptr);   /* the machine lists of 1.3 */
     t.setProperty("format", 1, nullptr);
     juce::ValueTree ps("PARAMS");
     for (int p = 0; p < numParams(); ++p) ps.setProperty(hz::params()[(size_t)p].id, (double)value(p), nullptr);
@@ -1024,11 +1025,14 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
         const auto &d = hz::params()[(size_t)p];
         setValue(p, ps.hasProperty(d.id) ? (float)(double)ps.getProperty(d.id) : d.def);
     }
+    if ((int)t.getProperty("mlv", 1) < 2)   /* saved before 1.3: the machine lists were shorter */
+        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFromV1(tr, value(pidx(tr, TP_MACH))));
     {
         const juce::SpinLock::ScopedLockType l(lock);
         for (auto &p : pats) p.clear();
         for (auto c : t.getChildWithName("PATTERNS"))
             unblob(c.getProperty("d").toString(), &pats[(size_t)juce::jlimit(0, NPAT - 1, (int)c.getProperty("i"))], sizeof(Pattern));
+        for (auto &p : pats) for (auto &tr : p.t) if (tr.playTag != PLAY_TAG || tr.play >= NPLAY) { tr.play = PM_FORWARD; tr.playTag = PLAY_TAG; }
         variants.clear();
         for (auto c : t.getChildWithName("VARIANTS")) {
             auto p = std::make_unique<Pattern>();
@@ -1133,6 +1137,7 @@ void HzProcessor::mutateTrack(int t, float amt)
 bool HzProcessor::exportKit(const juce::File &f) const
 {
     juce::XmlElement x("ENDEGELAENDEKIT");
+    x.setAttribute("mlv", 2);
     for (int p = 0; p < numParams(); ++p) {
         const auto &d = hz::params()[(size_t)p];
         if (d.track < 0 && d.tp >= G_ACCENT) continue;   /* (the kit: the tracks' sounds and the FX) */
@@ -1149,6 +1154,8 @@ bool HzProcessor::importKit(const juce::File &f)
         const auto &d = hz::params()[(size_t)p];
         if (x->hasAttribute(juce::String(d.id))) setValue(p, (float)x->getDoubleAttribute(juce::String(d.id)));
     }
+    if (x->getIntAttribute("mlv", 1) < 2)
+        for (int tr = 0; tr < NTR; ++tr) setValue(pidx(tr, TP_MACH), machValueFromV1(tr, value(pidx(tr, TP_MACH))));
     return true;
 }
 
@@ -1208,7 +1215,11 @@ void HzProcessor::setStateInformation(const void *data, int sizeInBytes)
         morph.store((float)(double)t.getProperty("morph", 0.0));
         if (t.hasProperty("morphB")) {
             std::vector<float> b((size_t)(NTR * NTP));
-            if (unblob(t.getProperty("morphB").toString(), b.data(), b.size() * sizeof(float))) morphB = b;
+            if (unblob(t.getProperty("morphB").toString(), b.data(), b.size() * sizeof(float))) {
+                if ((int)t.getProperty("mlv", 1) < 2)
+                    for (int tr = 0; tr < NTR; ++tr) b[(size_t)pidx(tr, TP_MACH)] = machValueFromV1(tr, b[(size_t)pidx(tr, TP_MACH)]);
+                morphB = b;
+            }
         }
         currentPreset.store((int)t.getProperty("preset", 0));
         mutes.store((uint32_t)(int)t.getProperty("mutes", 0));

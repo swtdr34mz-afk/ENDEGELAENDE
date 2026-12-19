@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Studio.h"
+#include "GenMenu.h"
 #include "../PadAudition.h"
 #include "Panel.h"
 
@@ -757,8 +758,11 @@ void Studio::trackMenu(int t)
                            : proc.inPeak.load() > 0.001f ? juce::String("The input is live") : juce::String("The input is on, but silent"), false);
         m.addSubMenu("Sample the input", sm);
     }
+    m.addSeparator();
+    genmenu::add(m, proc, t);
     addMidiMenu(m, proc, t);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [this, t](int r) {
+        { juce::String ga, gb; if (genmenu::handle(proc, t, r, ga, gb)) { repaint(); return; } }
         if (midiMenuResult(proc, t, r)) { repaint(); return; }
         if (r >= 100) { const int sp2 = r - 100; proc.editCurrent([&](Pattern &p) { p.t[t].speed = (uint8_t)sp2; }, juce::String(TR_SHORT[t]) + " SPEED"); }
         else if (r == 1) proc.editCurrent([&](Pattern &p) { p.t[t] = TrackSeq(); }, juce::String(TR_SHORT[t]) + " CLEARED");

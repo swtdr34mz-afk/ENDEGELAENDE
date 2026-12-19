@@ -22,7 +22,8 @@ const char *const MACH_NAME[NMACH] = {
     "CY VINTAGE", "CY STEEL", "CY PING", "CB VINTAGE", "CB STEEL",
     "SY TWIN", "SY 8BIT", "SY BARE",
     "BD T-BRIDGE", "XT T-BRIDGE",
-    "FX NOISE", "FX CLICK", "SAMPLE ONLY"};
+    "FX NOISE", "FX CLICK", "SAMPLE ONLY",
+    "SY CHORDS", "SY CHORDS H"};
 
 const char *const MACH_KNOB[NMACH][8] = {
     {"TUN", "SWT", "SNP", "DEC", "WAV", "HLD", "TIC", "LEV"},   /* BD HARD */
@@ -61,6 +62,8 @@ const char *const MACH_KNOB[NMACH][8] = {
     {"LPF", "LPQ", "ATK", "DEC", "HPF", "SWD", "SWT", "LEV"},   /* UT NOISE */
     {"ATK", "DEC", "POL", "", "", "", "", "LEV"},               /* UT IMPULSE */
     {"", "", "", "", "", "", "", ""},                           /* DISABLE */
+    {"TUN", "DEC", "TMB", "CUT", "ENV", "CHD", "", "LEV"},      /* SY CHORDS */
+    {"TUN", "DEC", "CUT", "ENV", "RES", "CHD", "", "LEV"},      /* SY CHORDS H */
 };
 
 const float MACH_DEF[NMACH][8] = {
@@ -100,6 +103,8 @@ const float MACH_DEF[NMACH][8] = {
     {0.75f, 0.2f, 0.0f, 0.4f, 0.0f, 0.5f, 0.3f, 0.6f},
     {0.0f, 0.3f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.7f},
     {0, 0, 0, 0, 0, 0, 0, 0},
+    {0.5f, 0.45f, 0.3f, 0.55f, 0.4f, 0.0f, 0.0f, 0.7f},
+    {0.5f, 0.45f, 0.45f, 0.5f, 0.35f, 0.0f, 0.0f, 0.7f},
 };
 
 const char *const FILT_NAME[NFILT] = {"LP2", "LP1", "BP", "HP1", "HP2", "BS", "PK"};
@@ -124,6 +129,7 @@ static const char *const BWPOS[2] = {"PRE", "POST"};
 static const char *const SLICES[7] = {"OFF", "2", "4", "8", "16", "32", "64"};
 static const char *const VOICES[2] = {"CLASSIC", "SPLIT"};
 
+int *v1Size();
 const std::vector<int> &machinesFor(int track)
 {
     static std::vector<int> lists[NTR];
@@ -144,8 +150,22 @@ const std::vector<int> &machinesFor(int track)
         add(lists[T_SP], {M_SY_CHIP, M_BD_FM, M_SD_FM, M_CB_METALLIC, M_CY_RIDE, M_HH_LAB, M_SD_NATURAL});
         add(lists[T_SP], {M_UT_NOISE, M_UT_IMPULSE});
         for (int t = 0; t < T_SP; ++t) tail(lists[t]);
+        for (int t = 0; t < NTR; ++t) v1Size()[t] = (int)lists[t].size();
+        /* 1.3: the chord voices, only ever at the end (a saved machine is an index into the list) */
+        lists[T_TM].push_back(M_SY_CHORD_H); lists[T_PC].push_back(M_SY_CHORD_H);
+        lists[T_CY].push_back(M_SY_CHORD);
+        add(lists[T_SP], {M_SY_CHORD, M_SY_CHORD_H});
     }
     return lists[track];
+}
+
+int *v1Size() { static int n[NTR] = {}; return n; }
+
+float machValueFromV1(int track, float v)
+{
+    machinesFor(0);
+    const int n1 = v1Size()[track], n2 = (int)machinesFor(track).size();
+    return n1 == n2 ? v : choiceValue(choiceIndex(v, n1), n2);
 }
 
 /* the kit's start: a round analog kick, snare, tom and clap, metal hats and cymbal, a chip voice on the sample track */
