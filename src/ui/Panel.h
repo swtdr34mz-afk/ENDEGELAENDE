@@ -57,6 +57,10 @@ public:
     bool single = false;             /* PAGE pressed: the grid is one track's 64 steps */
     int xyRec = -1;                  /* X or Y held (latched): the track knobs write that X0Y state */
     void randomXY(int t);
+    /* the clipboard: a track's steps and its sound (its machine and every knob) */
+    hz::TrackSeq clipSeq;
+    std::vector<float> clipSound;
+    int clipMachine = -1;
     int sel() const { return proc.selTrack.load(); }
     void select(int t);
     void message(int track, const juce::String &a, const juce::String &b = {});

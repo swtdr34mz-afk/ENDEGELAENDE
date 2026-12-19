@@ -359,6 +359,13 @@ struct Panel::Knob : juce::Component
         if (onPress || onStep) return;
         if (onTurn) { set(0.0f); return; }
         if (param == nullptr) return;
+        if (track >= 0 && panel.alt && params()[(size_t)pidx].tp < NLOCKABLE) {   /* ALT + double click: this knob's locks off the whole track */
+            const int tp = params()[(size_t)pidx].tp, t = track;
+            panel.proc.editCurrent([&](Pattern &p) { for (auto &st : p.t[t].s) st.clearLock(tp); }, "LOCKS");
+            panel.message(t, "LOCKS OFF", paramName(pidx, panel.proc.machineOf(t)));
+            panel.alt = false;
+            return;
+        }
         if (track >= 0 && !panel.held.empty()) {   /* a held step: the lock goes */
             const int tp = params()[(size_t)pidx].tp, t = track;
             panel.proc.editCurrent([&](Pattern &p) { for (auto &[ht, hs] : panel.held) if (ht == t) p.t[t].s[hs].clearLock(tp); }, "LOCK");
@@ -704,7 +711,11 @@ struct Panel::Key : juce::Component
             g.fillPath(p);
         } else {
             g.setFont(printFont(13.0f));
-            g.setColour((on > 0.5f ? LIGHT_W : PRINT_DIM).withAlpha(on > 0.5f ? 1.0f : 0.9f));
+            /* backlit legends: a faint glow always (they read in a dark room), bright while the key is on */
+            g.setColour(LIGHT_W.withAlpha(on > 0.5f ? 0.22f : 0.06f));
+            for (auto d : {juce::Point<float>(-0.6f, 0.0f), juce::Point<float>(0.6f, 0.0f), juce::Point<float>(0.0f, -0.6f), juce::Point<float>(0.0f, 0.6f)})
+                g.drawText(legend, t.translated(d.x, d.y), juce::Justification::topLeft, false);
+            g.setColour(on > 0.5f ? LIGHT_W : juce::Colour(0xffa9b0b6));
             g.drawText(legend, t, juce::Justification::topLeft, false);
         }
     }
@@ -936,9 +947,10 @@ void Panel::gridClick(int row, int col, const juce::ModifierKeys &m, bool hold)
 
 void Panel::trackKey(int t, const juce::ModifierKeys &m)
 {
-    if (muteMode) {
+    if (muteMode) {   /* (the grid follows: tracks 1-4 or 5-8, no unmuting to switch) */
         if (alt || m.isShiftDown()) proc.solos.store(proc.solos.load() ^ (1u << t));
         else proc.mutes.store(proc.mutes.load() ^ (1u << t));
+        group = t / 4;
         return;
     }
     if (m.isPopupMenu()) { select(t); trackMenu(t); return; }
@@ -1025,12 +1037,29 @@ void Panel::trackMenu(int t)
     m.addItem(2, "Remove sample", proc.value(pidx(t, TP_S_SMP)) > 0.0f);
     m.addSeparator();
     m.addItem(3, "Clear the track's steps");
+    m.addItem(5, "Copy the track (steps and sound)");
+    m.addItem(6, "Paste the steps and the sound here", clipMachine >= 0);
+    m.addItem(7, "Paste only the sound here", clipMachine >= 0);
     m.addItem(4, juce::String("Track length: ") + juce::String((int)proc.current().t[t].length) + " (Alt + Page)", false);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(oleds[(size_t)t]), [this, t, ml](int r) {
         if (r >= 100) { proc.setMachine(t, ml[(size_t)(r - 100)]); message(t, "MODEL", MACH_NAME[ml[(size_t)(r - 100)]]); }
         else if (r == 1) loadSampleFor(t);
         else if (r == 2) proc.setValue(pidx(t, TP_S_SMP), 0.0f);
         else if (r == 3) proc.editCurrent([&](Pattern &p) { for (auto &st : p.t[t].s) st.clear(); }, "CLEAR");
+        else if (r == 5) {
+            clipSeq = proc.current().t[t];
+            clipMachine = proc.machineOf(t);
+            clipSound.assign(NTP, 0.0f);
+            for (int q = 0; q < NTP; ++q) clipSound[(size_t)q] = proc.value(pidx(t, q));
+            message(t, "COPIED", TR_SHORT[t]);
+        } else if ((r == 6 || r == 7) && clipMachine >= 0) {
+            /* the machine first (it may not be one this track has: then the track keeps its own) */
+            const auto &ml = machinesFor(t);
+            if (std::find(ml.begin(), ml.end(), clipMachine) != ml.end()) proc.setMachine(t, clipMachine);
+            for (int q = 0; q < NTP; ++q) if (q != TP_MACH) proc.setValue(pidx(t, q), clipSound[(size_t)q]);
+            if (r == 6) { const TrackSeq ts = clipSeq; proc.editCurrent([&](Pattern &p) { p.t[t] = ts; }, "PASTE"); }
+            message(t, "PASTED", r == 6 ? "ALL" : "SOUND");
+        }
     });
 }
 
