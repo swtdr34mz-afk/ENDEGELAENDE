@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.6
 - A desk lamp lights the panel: a warm pool and a soft sheen near it, every knob's and key's shadow falling away from it - longer the further away.
 - A little dust and a few dust hairs on the case; every step key a little different - its own polish, grime, now and then a scratch.
 - The name is printed big on the case now, with the kind of machine beside it.
