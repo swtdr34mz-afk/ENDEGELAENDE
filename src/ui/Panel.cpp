@@ -1413,35 +1413,36 @@ juce::Image Panel::makeBackground(float sc)
     /* the meter field: a dark diffuser behind the bars, split from the track keys by a fine line */
     g.setColour(juce::Colour(0xff0d0e10));
     g.fillRoundedRectangle(L::RIGHT.reduced(5.0f).withTrimmedTop(50.0f), 6.0f);
-    /* the sticker with the name, where the original has its logo: black vinyl, a hair skew, its print worn */
+    /* the name, printed on the case like a maker's: big, spaced, white; a fine gold rule and the kind of machine beside it */
     {
-        juce::Graphics::ScopedSaveState ss(g);
-        const auto r = juce::Rectangle<float>(214.0f, 34.0f).withCentre({150.0f, 62.0f});
-        g.addTransform(juce::AffineTransform::rotation(-0.009f, r.getCentreX(), r.getCentreY()));
-        g.setColour(juce::Colours::black.withAlpha(0.45f));
-        g.fillRoundedRectangle(r.translated(0.8f, 1.4f), 4.0f);
-        juce::ColourGradient vg(juce::Colour(0xff17181a), r.getX(), r.getY(), juce::Colour(0xff0e0f10), r.getRight(), r.getBottom(), false);
-        g.setGradientFill(vg);
-        g.fillRoundedRectangle(r, 4.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.10f));   /* the cut edge catching the lamp */
-        g.drawRoundedRectangle(r.reduced(0.4f), 4.0f, 0.7f);
-        /* a corner lifting: lighter, its shadow under it */
-        juce::Path corner;
-        corner.addTriangle(r.getRight() - 9.0f, r.getY(), r.getRight(), r.getY(), r.getRight(), r.getY() + 9.0f);
-        g.setColour(juce::Colour(0xff2a2c2f));
-        g.fillPath(corner);
-        g.setFont(printFont(20.0f, true));
-        g.setColour(juce::Colour(0xffe8e4da));
-        g.drawText(juce::String::fromUTF8("ENDEGEL\xc3\x84NDE"), r.reduced(10.0f, 0.0f), juce::Justification::centred, false);
-        /* the print rubbed off at the letters' feet, pin holes */
-        juce::Random rnd(77);
-        g.setColour(juce::Colour(0xff121315));
-        for (int i = 0; i < 90; ++i) {
-            const float x = r.getX() + 14.0f + rnd.nextFloat() * (r.getWidth() - 28.0f);
-            const float y = r.getCentreY() + 2.0f + rnd.nextFloat() * 6.0f;
-            g.fillEllipse(x, y, 0.6f + rnd.nextFloat() * 1.3f, 0.5f + rnd.nextFloat() * 0.8f);
+        const juce::String name = juce::String::fromUTF8("ENDEGEL\xc3\x84NDE");
+        const auto f = printFont(62.0f, true).withExtraKerningFactor(0.11f);
+        juce::GlyphArrangement ga;
+        ga.addLineOfText(f, name, 46.0f, 70.0f);   /* (the baseline) */
+        juce::Path p;
+        ga.createPath(p);
+        g.setColour(juce::Colour(0xffe1e4e7).withAlpha(0.93f));
+        g.fillPath(p);
+        const float right = ga.getBoundingBox(0, -1, false).getRight();
+        /* worn: the print rubbed thin here and there, pin holes (the case shows through) */
+        {
+            juce::Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(p);
+            juce::Random rnd(51);
+            const auto b = p.getBounds();
+            for (int i = 0; i < 260; ++i) {
+                const float x = b.getX() + rnd.nextFloat() * b.getWidth(), y = b.getY() + rnd.nextFloat() * b.getHeight();
+                const float sz = 0.5f + rnd.nextFloat() * (i < 30 ? 2.4f : 1.1f);
+                g.setColour(juce::Colour(0xff3a3d42).withAlpha(0.55f + 0.4f * rnd.nextFloat()));
+                g.fillEllipse(x, y, sz, sz * (0.6f + 0.6f * rnd.nextFloat()));
+            }
         }
-        for (int i = 0; i < 14; ++i) g.fillEllipse(r.getX() + 12.0f + rnd.nextFloat() * (r.getWidth() - 24.0f), r.getY() + 9.0f + rnd.nextFloat() * 16.0f, 0.7f, 0.7f);
+        const float rx = right + 30.0f;
+        g.setColour(LIGHT_GOLD.withAlpha(0.9f));
+        g.fillRect(rx, 51.0f, 2.0f, 19.0f);
+        g.setFont(printFont(15.0f, true).withExtraKerningFactor(0.2f));
+        g.setColour(PRINT_DIM);
+        g.drawText("8-TRACK HYBRID DRUM MACHINE", juce::Rectangle<float>(rx + 14.0f, 49.0f, 420.0f, 22.0f), juce::Justification::centredLeft, false);
     }
     /* the maker's tag, bottom right */
     {
