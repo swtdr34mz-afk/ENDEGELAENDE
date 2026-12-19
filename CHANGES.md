@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.2
 - FILL from the panel: CHANCE turned past 100 % gives FILL and !FILL; a short click on FILL is FILL EDIT - click steps to make them fill steps (they light gold).
 - FREE RUN in SETTINGS: the tracks keep counting across DAW loops, jumps and restarts.
 
