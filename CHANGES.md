@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The name is printed big on the case now, with the kind of machine beside it.
 
 ## 1.3
 - Playmodes: every track runs its steps its own way - forward, reverse, pendulum, mirror, first steps, doublestep, stepper, repeater, breaker, swap, skipper, random (right click the OLED).
