@@ -1,6 +1,14 @@
 # HANDOFF - ENDEGELÄNDE (in the spirit of the Polyend Drums)
 
-## Stand (19.12.2026)
+## Stand (19.12.2026, abends)
+- Released: 1.0 (erste Version), 1.1 (Polyrhythmus-Fix: die Engine bekam die Position ab jedem Pattern-Durchlauf, alle Spuren sprangen auf 1; jetzt ab Play-Start bzw. Pattern-Wechsel, DAW-Sprünge setzen neu an). 1.2 = PR #3 (FILL vom Panel: CHANCE über 100 % -> FILL/!FILL, kurzer Klick auf FILL = FILL EDIT, Fill-Steps gold; FREE RUN in SETTINGS).
+- Homepage-Karte + Manual-Seite (Homepage PR #223), Icon-Farbe (swtd-common PR #83) erledigt.
+- Prüfungen im Snapshot neu: polyrhythm 12 vs 16, fill from the panel, free run. RENDERKITS=dir rendert die SIGNATURE-Kits als WAV.
+- Offen aus dem Forum: Meter im Mute weiter anzeigen, Pre-Roll-Aufnahme.
+- BRUTKASTEN: ruft welcome::firstRun nie auf (eigener BRUTKASTEN-PR).
+- Nächster Schritt: nichts Akutes; neue Wünsche in den Wochenplan.
+
+## Verlauf (Bau, 19.12.2026)
 - Neues Repo, Abläufe auf `main`. Erste Version auf Branch `first-version` (PR mit `hold`: Tom prüft die Optik).
 - Basis: HERZRASEN (Engine, Sequencer, SOUND/SEQ-Ansicht) auf 8 Spuren umgebaut: KD SD TM PC (analog) / CH OH CY SP (digital), CH/OH teilen eine Stimme (7 Ausgänge).
 - Neues Panel (src/ui/Panel.cpp, Materialien src/ui/Poly.cpp) exakt nach dem Original-Layout (Thomann-Fotos, Draufsicht): je Spur MODEL + OLED, A/Pitch, B/Decay, C/LFO, FX1/FX2, Pan/Volume; Master-Reihe X, Y, X0Y-Fader, Fill, FX1, FX2, Equalizer, Compressor, Settings, Master Volume; Chance, Repeat, Micromove, Swing, Tempo, Page; 4x16-Grid (4 Spuren, Page = 16er-Seite), rechts Spur-Tasten, Meter, Alt/Clear/Song/Pattern/Kit/Mute/Rec/Play. Farbe: Gunmetal (Toms Wahl), Licht weiß/gold wie das Original.
