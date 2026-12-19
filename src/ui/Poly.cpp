@@ -108,7 +108,7 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
     const float thumbA = hashf(3, 4, seed) * 6.2832f, thumbR = 0.1f + 0.3f * hashf(5, 6, seed);
     const float tx = std::cos(thumbA) * thumbR * R, ty = std::sin(thumbA) * thumbR * R;
     const float wear = hashf(7, 8, seed);
-    const float alb = dark ? 0.016f : 0.78f + tone;                    /* (linear) */
+    const float alb = dark ? 0.024f : 0.78f + tone;                    /* (linear) */
     const float topY = 0.0f;                                           /* seen straight from above: no side shows */
     const float footY = 0.0f;
     const float dotR = d * 0.055f, dotD = R * 0.62f;
@@ -151,7 +151,7 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
                     const float th = std::exp(-((x - tx) * (x - tx) + (ty0 - ty) * (ty0 - ty)) / (R * R * 0.15f)) * wear;
                     k += th * (dark ? 0.6f : 0.03f);
                     lum = alb * k * (1.0f + grain * (1.0f - 0.5f * th));
-                    if (dark) lum += 0.004f * th + bev * below * 0.012f;
+                    if (dark) lum += 0.004f * th + bev * below * 0.035f;
                     if (dot_) {   /* the dot: flat, darker grey (on the black knob: white), its upper rim in shadow */
                         const float dd = std::sqrt((x - dX) * (x - dX) + (y - dY) * (y - dY));
                         const float dc = cl((dotR - dd) / aa + 0.5f);
