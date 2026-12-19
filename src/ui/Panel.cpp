@@ -857,6 +857,11 @@ void Panel::message(int track, const juce::String &a, const juce::String &b)
     o->repaint();
 }
 
+void Panel::clearMessages()
+{
+    for (auto *o : oleds) { o->until = 0; o->repaint(); }
+}
+
 void Panel::gridClick(int row, int col, const juce::ModifierKeys &m, bool hold)
 {
     const int t = group * 4 + row, s = page * 16 + col;

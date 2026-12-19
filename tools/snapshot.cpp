@@ -336,7 +336,9 @@ int main(int argc, char **argv)
         proc.dawMode.store(false);
         proc.processBlock(buf, midi);
     }
-    /* the picture shows it playing: the running light on the step keys (PANEL view) */
+    /* the picture shows it playing: the running light on the step keys (PANEL view); the preset fresh, not the tests' leftovers */
+    proc.setCurrentProgram(preset);
+    if (pe != nullptr) { pe->getPanel().clearMessages(); pe->getPanel().select(0); pe->getPanel().held.clear(); }
     proc.setInternalPlay(true);
     for (int i = 0; i < 37; ++i) proc.processBlock(buf, midi);
     if (pe != nullptr) {

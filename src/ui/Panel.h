@@ -57,6 +57,7 @@ public:
     int sel() const { return proc.selTrack.load(); }
     void select(int t);
     void message(int track, const juce::String &a, const juce::String &b = {});
+    void clearMessages();
     void gridClick(int row, int col, const juce::ModifierKeys &m, bool hold);
     void trackKey(int t, const juce::ModifierKeys &m);
     void funcKey(int k, const juce::ModifierKeys &m);
