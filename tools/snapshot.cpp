@@ -14,6 +14,32 @@
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (const char *rk = std::getenv("RENDERKITS")) {   /* RENDERKITS=dir: each SIGNATURE kit, 8 bars, as WAV */
+        for (int k = 1; k <= 3; ++k) {
+            HzProcessor pr;
+            pr.setCurrentProgram(k);
+            pr.setPlayConfigDetails(0, 2 * (1 + hz::NVOICE), 48000.0, 512);
+            pr.prepareToPlay(48000.0, 512);
+            pr.setInternalPlay(true);
+            const int total = 48000 * 18;
+            juce::AudioBuffer<float> b(2 * (1 + hz::NVOICE), 512), outb(2, total);
+            juce::MidiBuffer mm;
+            for (int at = 0; at < total; at += 512) {
+                if (at > total - 48000) pr.setInternalPlay(false);
+                b.clear(); pr.processBlock(b, mm);
+                const int n = std::min(512, total - at);
+                for (int c = 0; c < 2; ++c) outb.copyFrom(c, at, b, c, 0, n);
+            }
+            juce::File f(juce::String(rk) + "/kit" + juce::String(k) + ".wav");
+            f.deleteFile();
+            juce::WavAudioFormat wav;
+            if (auto *os = f.createOutputStream().release())
+                if (auto w = std::unique_ptr<juce::AudioFormatWriter>(wav.createWriterFor(os, 48000.0, 2, 24, {}, 0)))
+                    w->writeFromAudioSampleBuffer(outb, 0, total);
+            std::printf("kit %d  peak %.2f\n", k, outb.getMagnitude(0, total));
+        }
+        return 0;
+    }
     const juce::String out = argc > 1 ? argv[1] : "panel.png";
     const float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     const int preset = argc > 3 ? std::atoi(argv[3]) : 1;

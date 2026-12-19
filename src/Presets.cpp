@@ -37,9 +37,9 @@ void HzProcessor::factoryProject(int idx)
     };
     if (idx == 1) {   /* SIG ENDSTATION: warehouse techno - a long T-bridge kick, a rumble tom under it, metal hats */
         tempo(132.0);
-        P(T_KD, TP_SRC1, 0.62f); P(T_KD, TP_A_OVR, 0.42f); P(T_KD, TP_A_VOL, 0.82f);
-        P(T_TM, TP_SRC1, 0.75f); P(T_TM, TP_A_OVR, 0.55f); P(T_TM, TP_F_FRQ, 0.32f); P(T_TM, TP_F_RES, 0.3f);
-        P(T_TM, TP_A_REV, 0.45f); P(T_TM, TP_A_VOL, 0.5f); P(T_TM, TP_SRC0, 0.22f);
+        P(T_KD, TP_SRC1, 0.46f); P(T_KD, TP_A_OVR, 0.18f); P(T_KD, TP_A_VOL, 0.82f);
+        P(T_TM, TP_A_OVR, 0.22f); P(T_TM, TP_F_FRQ, 0.32f); P(T_TM, TP_F_RES, 0.3f);
+        P(T_TM, TP_A_REV, 0.18f); P(T_TM, TP_A_VOL, 0.4f); P(T_TM, TP_SRC0, 0.22f); P(T_TM, TP_SRC1, 0.45f);
         P(T_SD, TP_A_REV, 0.3f); P(T_SD, TP_A_VOL, 0.62f); P(T_SD, TP_A_OVR, 0.25f);
         P(T_PC, TP_A_REV, 0.4f); P(T_PC, TP_A_DEL, 0.35f); P(T_PC, TP_A_VOL, 0.5f); P(T_PC, TP_A_PAN, 0.38f);
         P(T_CH, TP_A_VOL, 0.5f); P(T_CH, TP_A_PAN, 0.6f); P(T_CH, TP_F_FRQ, 0.82f);
