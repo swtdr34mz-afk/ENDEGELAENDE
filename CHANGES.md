@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- FILL from the panel: CHANCE turned past 100 % gives FILL and !FILL; a short click on FILL is FILL EDIT - click steps to make them fill steps (they light gold).
+- FREE RUN in SETTINGS: the tracks keep counting across DAW loops, jumps and restarts.
 
 ## 1.1
 - Fixed: tracks of different lengths now run as polyrhythms - a 12-step track no longer jumps back to step 1 each time the pattern starts over.
