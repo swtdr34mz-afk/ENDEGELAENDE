@@ -3,8 +3,8 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
-    { "Model", u8"The track's machine. Right click: the list, load a sample." },
-    { "Display", u8"Click: play the track. Double click: load a sample." },
+    { "Model", u8"The track's machine. Right click: MIDI learn." },
+    { "Display", u8"Click: play. Double click: load a sample. Right click: the track's menu." },
     { "A", u8"The machine's first own knob." },
     { "B", u8"The machine's second own knob." },
     { "C", u8"The machine's third own knob." },

@@ -11,6 +11,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
+#include "SwtdWelcome.h"
 #include "ui/Panel.h"
 #include "ui/Studio.h"
 #include "ui/Edit.h"
@@ -69,6 +70,7 @@ private:
     hzui::Studio studio{proc};
     hzui::Edit edit{proc};
     std::unique_ptr<szoom::Driver> zoom;
+    std::unique_ptr<welcome::Card> welcomeCard;   /* the first start: the one-time welcome card */
     bool sized = false;
 private:
     /* tooltips (the control under the mouse: its name and the manual's line) and the ? button (SwtdHelp.h) */

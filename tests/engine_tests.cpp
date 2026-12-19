@@ -609,6 +609,51 @@ int main()
         for (int p = 0; p < (int)ps.size(); ++p) if (ps[(size_t)p].steps == NLFO2DST + 1 && ps[(size_t)p].kind == K_LDST) mdst = p;
         CHECK(mdst >= 0 && paramText(mdst, 1.0f).rfind("LFO:", 0) == 0, "LFO 2's last destination: %s", mdst >= 0 ? paramText(mdst, 1.0f).c_str() : "-");
     }
+    {   /* BRUTKASTEN's bug, checked here: knobs thrown about fast (program changes while it plays) - every value of
+           every parameter jumping each block, the extremes included - never leaves a NaN behind or mutes it for good */
+        const float SR = 48000.0f;
+        auto e = fresh(SR);
+        {
+            uint32_t r = 12345u;
+            auto rnd = [&] { r = r * 1664525u + 1013904223u; return (float)(r >> 8) / 16777216.0f; };
+            std::vector<float> L(256), R(256);
+            bool finite = true;
+            for (int b = 0; b < 1200; ++b) {
+                for (int p = 0; p < (int)params().size(); ++p) {
+                    if (params()[(size_t)p].tp == TP_MACH) continue;
+                    const float u = rnd();
+                    e->setParam(p, u < 0.1f ? 0.0f : (u > 0.9f ? 1.0f : rnd()));
+                }
+                if (b % 3 == 0) e->hit((int)(rnd() * NTR) % NTR, 1.0f);
+                e->process(L.data(), R.data(), 256, {});
+                for (int i = 0; i < 256; ++i) finite = finite && std::isfinite(L[(size_t)i]) && std::isfinite(R[(size_t)i]);
+            }
+            CHECK(finite, "a NaN or Inf came out while every knob jumped");
+            auto e2 = fresh(SR);
+            for (int p = 0; p < (int)params().size(); ++p) e->setParam(p, e2->getParam(p));
+            run(*e, SR, 1.0f);
+            e->hit(T_KD, 1.0f);
+            const Out o = run(*e, SR, 0.5f);
+            CHECK(o.finite && o.peak > 0.05f, "after the knob storm the kick is silent (peak %.4f): muted for good", o.peak);
+        }
+    }
+    {   /* EQUALIZER: the tilt flipped from one end to the other in one go glides (no step, no click) */
+        const float SR = 48000.0f;
+        auto e = fresh(SR);
+        for (int t = 0; t < NTR; ++t) e->setParam(pidx(t, TP_A_VOL), 0.0f);
+        e->setParam(pidx(T_SP, TP_A_VOL), 0.8f);
+        e->setParam(pidx(T_SP, TP_A_DEC), 1.0f);
+        e->setParam(pidx(T_SP, TP_A_HLD), 1.0f);
+        e->setParam(gidx(G_EQ), 0.0f);
+        e->hit(T_SP, 1.0f, 0, 3.0f);
+        Out a = run(*e, SR, 0.3f);
+        e->setParam(gidx(G_EQ), 1.0f);
+        Out b = run(*e, SR, 0.1f);
+        float jump = 0.0f, typ = 0.0f;
+        for (size_t i = 1; i < 512; ++i) { jump = std::max(jump, std::fabs(b.l[i] - b.l[i - 1])); }
+        for (size_t i = a.l.size() - 512; i < a.l.size(); ++i) typ = std::max(typ, std::fabs(a.l[i] - a.l[i - 1]));
+        CHECK(b.finite && jump < typ * 3.0f + 1e-4f, "the EQ tilt steps: %.4f against %.4f per sample before", jump, typ);
+    }
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

@@ -296,6 +296,7 @@ const std::vector<ParamDef> &params()
     g(G_QUANT, "rec_quant", "Live Rec Quantize", "QNT", 0.0f, K_ONOFF, 2, ONOFF);
     g(G_AGE, "age", "Circuit Age", "AGE", 0.35f, K_U);
     g(G_EQ, "eq_tilt", "Equalizer", "EQ", 0.5f, K_BI);
+    g(G_XOY, "xoy", "X0Y Fader", "X0Y", 0.5f, K_BI);
     return v;
 }
 

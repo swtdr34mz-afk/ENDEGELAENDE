@@ -1,3 +1,4 @@
+#include <typeinfo>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 /* A picture of the editor without a window, and the checks a human would make looking at it: no control overlaps
@@ -9,6 +10,7 @@
 #include "SwtdLink.h"
 #include <cstdio>
 
+#include "../src/SwtdWelcome.h"
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -228,7 +230,15 @@ int main(int argc, char **argv)
         std::printf("state round trip: %s\n", same ? "passed" : "FAILED");
         fails += same ? 0 : 1;
     }
+    welcome::stateFile("ENDEGELAENDE").deleteFile();   /* a first start: the welcome card must come */
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
+    {
+        bool card = false;
+        for (auto *c : ed->getChildren())
+            if (dynamic_cast<welcome::Card *>(c) != nullptr && c->isVisible()) { card = true; c->setVisible(false); }
+        std::printf("welcome card on the first start: %s\n", card ? "passed" : "FAILED");
+        fails += card ? 0 : 1;
+    }
     auto *pe = dynamic_cast<HzEditor *>(ed.get());
     std::printf("first size: %d x %d\n", ed->getWidth(), ed->getHeight());
     if (pe != nullptr) {
@@ -237,6 +247,23 @@ int main(int argc, char **argv)
         std::printf("overlap check: %s (%d)\n", ov.empty() ? "passed" : "FAILED", (int)ov.size());
         fails += ov.empty() ? 0 : 1;
         pe->getPanel().poll();
+        {   /* the tooltips (BRUTKASTEN crashed on a Mac with the mouse over its panel: a tooltip read past an array):
+               every control's tooltip asked for, and its parameter's text at five values - under ASan in CI */
+            auto &pn = pe->getPanel();
+            int n = 0, named = 0;
+            for (auto *c : pn.getChildren()) {
+                if (dynamic_cast<szoom::Tab *>(c) != nullptr) continue;   /* (the zoom's tabs: the print under them names them) */
+                juce::String lbl;
+                auto *pr = hzui::Panel::tipParam(*c, lbl);
+                ++n;
+                if (pr != nullptr || lbl.isNotEmpty()) ++named;
+                else if (std::getenv("TIPDEBUG")) std::printf("  no tip: %s at %d,%d\n", typeid(*c).name(), c->getX(), c->getY());
+                if (pr != nullptr) for (float v : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) (void)pr->getText(v, 64);
+            }
+            const bool ok = named >= n - 1;   /* (the meter has no tooltip: it shows) */
+            std::printf("tooltips: %s (%d of %d controls named)\n", ok ? "passed" : "FAILED", named, n);
+            fails += ok ? 0 : 1;
+        }
         {   /* the grid: a click puts a trig on the row's track at the shown page's step and takes it off again; a held
                step takes CHANCE; tracks 5-8 show after their track key */
             auto &pn = pe->getPanel();
@@ -262,12 +289,12 @@ int main(int argc, char **argv)
             for (auto &st : proc.xoy) for (auto &tr : st) for (float &x : tr) x = std::numeric_limits<float>::quiet_NaN();
             proc.xoy[1][t][q] = 0.2f;
             proc.setValue(hz::pidx(t, q), 1.0f);
-            auto at = [&](float pos) { proc.xoyPos.store(pos); proc.processBlock(buf, midi); return proc.engineSceneVal(t, q); };
+            auto at = [&](float pos) { proc.setXoy(pos); proc.processBlock(buf, midi); return proc.engineSceneVal(t, q); };
             const float y = at(1.0f), h = at(0.5f), o = at(0.0f), x = at(-1.0f);
             const bool ok = std::fabs(y - 0.2f) < 1e-4f && std::fabs(h - 0.6f) < 1e-4f && std::isnan(o) && std::isnan(x);
             std::printf("X0Y fader: %s (Y %.2f, half %.2f, middle %s, X %s)\n", ok ? "passed" : "FAILED", y, h, std::isnan(o) ? "kit" : "?", std::isnan(x) ? "kit" : "?");
             fails += ok ? 0 : 1;
-            proc.xoyPos.store(0.0f); proc.xoy[1][t][q] = std::numeric_limits<float>::quiet_NaN();
+            proc.setXoy(0.0f); proc.xoy[1][t][q] = std::numeric_limits<float>::quiet_NaN();
         }
         {   /* DRAG AND DROP (a file from the explorer, the finder or D4WN's sample browser): a WAV dropped on the
                HT pad becomes HT's sample; a text file is turned away */

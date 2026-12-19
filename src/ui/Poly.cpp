@@ -65,38 +65,27 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
             const float dist = (qx > 0.0f && qy > 0.0f) ? dEdge : edgeIn;
             const float cover = cl(dist * sc + 0.5f);
             if (cover <= 0.0f) { bd.setPixelColour(px, py, juce::Colours::transparentBlack); continue; }
-            /* the bead-blasted grain: tiny round dents, each throws the lamp its own way */
-            const float gx = (vnoise(x * 6.5f, y * 6.5f, seed) - 0.5f), gy = (vnoise(x * 6.5f + 17.0f, y * 6.5f - 9.0f, seed + 7u) - 0.5f);
-            V n = nrm({gx * 0.09f, gy * 0.09f, 1.0f});
-            /* the chamfer: within 5 units of the edge the face rolls off */
-            if (dist < 5.0f) {
-                const float t = 1.0f - dist / 5.0f;
-                float ex = 0.0f, ey = 0.0f;
-                if (qx > 0.0f || qy > 0.0f) { const float l = std::sqrt(qx * qx + qy * qy) + 1e-4f; ex = (x < w * 0.5f ? -qx : qx) / l; ey = (y < h * 0.5f ? -qy : qy) / l; }
-                else if (edgeIn == x) ex = -1.0f; else if (edgeIn == w - x) ex = 1.0f; else if (edgeIn == y) ey = -1.0f; else ey = 1.0f;
-                n = nrm({n.x + ex * t * 1.4f, n.y + ey * t * 1.4f, n.z});
+            /* bead-blasted: matte, the light even; what shows is a fine sandy grain (pixel fine, salt and pepper)
+               and, at the edge, the machined chamfer catching the light */
+            float edgeLit = 0.0f;
+            if (dist < 4.0f) {
+                const float t = 1.0f - dist / 4.0f;
+                const bool top = y < h * 0.5f;
+                edgeLit = t * (top ? 0.18f : -0.25f);
             }
-            const float diff = std::max(0.0f, dot(n, LIGHT));
-            /* the lamp in the matte metal: a broad soft reflection up left (anodised aluminium is a little glossy),
-               fading over the face; under it a wider glow of the room */
             const float lx = x / w, ly = y / h;
-            const float pool = std::exp(-((lx - 0.20f) * (lx - 0.20f) * 5.5f + (ly - 0.10f) * (ly - 0.10f) * 4.5f));
-            const float glow = std::exp(-((lx - 0.35f) * (lx - 0.35f) * 1.2f + (ly - 0.2f) * (ly - 0.2f) * 1.0f));
-            const float nh = std::max(0.0f, dot(n, HALF));
-            /* grease: a few thumb-sized smudges and wipe marks - only a change in the sheen, a hair darker */
-            const float sm = sstep(0.62f, 0.78f, fbm(x * 0.022f + 40.0f, y * 0.022f, seed + 41u)) * sstep(0.45f, 0.7f, vnoise(x * 0.09f, y * 0.09f, seed + 43u));
-            const float spec = std::pow(nh, 18.0f - 4.0f * sm) * (0.06f + 0.24f * pool + 0.015f * sm);
-            /* the anodising isn't perfectly even, and years of hands: a faint polish low in the middle, grime at the edges */
-            const float cloud = fbm(x * 0.012f, y * 0.012f, seed + 3u) - 0.5f;
-            const float polish = std::exp(-((lx - 0.5f) * (lx - 0.5f) * 6.0f + (ly - 0.78f) * (ly - 0.78f) * 14.0f)) * 0.05f;
-            const float grime = (1.0f - sstep(0.0f, 30.0f, dist)) * 0.18f;
-            const float vign = 1.0f - 0.16f * sstep(0.35f, 1.0f, std::sqrt((lx - 0.3f) * (lx - 0.3f) + (ly - 0.25f) * (ly - 0.25f) * 1.3f));
+            /* the light: a big soft source up and to the left - the back of the case brightest, falling off toward
+               the front and the right, with a broad lighter band across the upper middle */
+            const float broad = 0.90f + 0.12f * (1.0f - ly) + 0.06f * (1.0f - lx) + 0.06f * std::exp(-((ly - 0.32f) * (ly - 0.32f)) * 14.0f);
+            const float cloud = (fbm(x * 0.010f, y * 0.010f, seed + 3u) - 0.5f) * 0.05f;      /* the anodising not quite even */
+            const float sm = sstep(0.64f, 0.80f, fbm(x * 0.022f + 40.0f, y * 0.022f, seed + 41u)) * sstep(0.5f, 0.75f, vnoise(x * 0.09f, y * 0.09f, seed + 43u));
+            const float grain = (hashf(px, py, seed + 19u) - 0.5f) * 0.22f + (vnoise(x * 5.0f, y * 5.0f, seed) - 0.5f) * 0.14f
+                              + (vnoise(x * 1.3f, y * 1.3f, seed + 2u) - 0.5f) * 0.04f;
+            const float grime = (1.0f - sstep(0.0f, 24.0f, dist)) * 0.10f;
+            float k = (0.92f * broad + cloud + edgeLit) * (1.0f + grain * (1.0f - 0.6f * sm)) * (1.0f - grime) * (1.0f - 0.03f * sm);
+            float r = base[0] * k, gg = base[1] * k, b = base[2] * k;
             const float speck = hashf(px, py, seed + 11u);
-            const float micro = (hashf(px, py, seed + 19u) - 0.5f) * 0.03f;   /* the blasting's tiny dents, below the pixel */
-            float k = (0.44f + 0.58f * diff + 0.05f * glow + cloud * 0.06f + polish) * vign * (1.0f + micro) * (1.0f - 0.04f * sm);
-            k *= 1.0f - grime;
-            float r = base[0] * k + spec, gg = base[1] * k + spec, b = base[2] * k + spec * 1.03f;
-            if (speck < 0.0004f) { r *= 0.75f; gg *= 0.75f; b *= 0.75f; }           /* a dark fleck in the grain */
+            if (speck < 0.0004f) { r *= 0.7f; gg *= 0.7f; b *= 0.7f; }
             const float a = cover;
             bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(toS(r), toS(gg), toS(b), a));
         }
@@ -105,6 +94,9 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
 }
 
 /* ------------------------------------------------------------------------------------------------ a knob */
+/* After the original's photos: a machined, bead-blasted cylinder - matte, no gloss, a fine sandy grain; the light a
+   big softbox above and a little in front, so the top is evenly lit, a thin bright chamfer runs round its lower edge,
+   the side shows below it in shadow, and the knob throws a long, very soft shadow down onto the case. */
 juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, float angle)
 {
     const float m = knobMargin(d), S = d + 2.0f * m;
@@ -112,94 +104,75 @@ juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, flo
     auto img = newImage(N, N);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float R = d * 0.5f;
-    /* each its own: a hair of a different grey, its grain turned, where the thumb has polished it, grime in its fillet */
-    const float tone = (hashf(1, 2, seed) - 0.5f) * 0.05f;
-    const float thumbA = hashf(3, 4, seed) * 6.2832f, thumbR = 0.15f + 0.25f * hashf(5, 6, seed);
+    const float tone = (hashf(1, 2, seed) - 0.5f) * 0.04f;            /* each a hair different */
+    const float thumbA = hashf(3, 4, seed) * 6.2832f, thumbR = 0.1f + 0.3f * hashf(5, 6, seed);
     const float tx = std::cos(thumbA) * thumbR * R, ty = std::sin(thumbA) * thumbR * R;
-    const float grimeAmt = 0.4f + 0.6f * hashf(7, 8, seed);
-    const float albedo = dark ? toL(0.085f) : toL(0.80f + tone);
-    const float sideTop = -0.05f * R, sideBase = 0.10f * R;   /* the top seen a little higher than the foot: the side shows below */
-    const float dotR = d * 0.055f, dotD = R * 0.6f;
-    const float dX = std::sin(angle) * dotD, dY = -std::cos(angle) * dotD + sideTop;
+    const float wear = hashf(7, 8, seed);
+    const float alb = dark ? 0.016f : 0.78f + tone;                    /* (linear) */
+    const float topY = 0.0f;                                           /* seen straight from above: no side shows */
+    const float footY = 0.0f;
+    const float dotR = d * 0.055f, dotD = R * 0.62f;
+    const float dX = std::sin(angle) * dotD, dY = -std::cos(angle) * dotD + topY;
     dfui::parallelRows(N, [&](int py) {
         for (int px = 0; px < N; ++px) {
             const float x = ((float)px + 0.5f) / sc - S * 0.5f, y = ((float)py + 0.5f) / sc - S * 0.5f;
-            const float aa = 0.7f / sc;
-            /* the shadow on the face: soft, down and right of the knob (the lamp up left), and a dark contact ring */
-            const float sx = x - R * 0.26f, sy = y - R * 0.24f;
-            const float sd = std::sqrt(sx * sx + sy * sy);
-            const float cd = std::sqrt(x * x + (y - sideBase) * (y - sideBase));
-            const float pen = (1.0f - sstep(R * 0.7f, R * 1.38f, sd)) * 0.48f;        /* the lamp's soft shadow */
-            const float ao = (1.0f - sstep(R * 0.98f, R * 1.22f, cd)) * 0.62f;         /* the dark ring where it meets the face */
-            const float sky = (1.0f - sstep(R * 0.9f, R * 1.6f, cd)) * 0.16f;          /* the room's light, blocked all round */
-            float shadow = 1.0f - (1.0f - pen) * (1.0f - ao) * (1.0f - sky);
-            /* the top and the side */
-            const float ty0 = y - sideTop;
+            const float aa = 0.75f / sc;
+            /* the shadow: long and soft, straight down (the light above and in front), a dark contact line */
+            /* (the light up and to the left: the shadow falls down and to the right, long, its edge very soft; it has
+               faded out completely a good way inside the picture - no box) */
+            const float sx0 = x - R * 0.42f, sy0 = y - R * 0.62f;
+            const float sd = std::sqrt(sx0 * sx0 * 0.85f + sy0 * sy0 * 0.62f);
+            const float soft = (1.0f - sstep(R * 0.35f, R * 1.55f, sd)) * 0.60f;
+            const float cd = std::sqrt(x * x + (y - footY) * (y - footY));
+            const float dirC = cl(0.15f + 0.85f * (x * 0.45f + (y - footY) * 0.89f) / (cd + 1e-4f));   /* (only on the lower right: the light comes from the upper left) */
+            const float contact = (1.0f - sstep(R * 0.98f, R * 1.12f, cd)) * 0.50f * dirC;
+            const float around = (1.0f - sstep(R * 0.95f, R * 1.6f, cd)) * 0.10f;
+            const float shadow = 1.0f - (1.0f - soft) * (1.0f - contact) * (1.0f - around);
+            const float ty0 = y - topY;
             const float rt = std::sqrt(x * x + ty0 * ty0);
-            const float topCover = cl((R * 0.975f - rt) / aa + 0.5f);
-            const float baseCover = cl((R - cd) / aa + 0.5f) * (y > sideTop ? 1.0f : 0.0f);
-            /* the side: between the top's outline and the foot's, a vertical wall facing the player */
-            float sideL = 0.0f;
-            float sideCover = baseCover * (1.0f - topCover);
-            if (sideCover > 0.0f) {
-                const float ax = x / R;
-                V n = nrm({ax, 0.55f, 0.2f});
-                const float diffS = std::max(0.0f, dot(n, LIGHT)) * 0.6f + 0.12f;
-                const float streak = (vnoise(x * 7.0f, 0.0f, seed + 9u) - 0.5f) * 0.035f;   /* the turning lines on the side */
-                const float foot = sstep(sideTop, sideBase + R * 0.05f, y - std::sqrt(std::max(0.0f, R * R - x * x)) + R);   /* darker toward the face */
-                sideL = albedo * (diffS + 0.10f + streak) * (0.85f - 0.25f * foot) + std::pow(std::max(0.0f, dot(n, HALF)), 12.0f) * (dark ? 0.05f : 0.12f);
-            }
-            float topL = 0.0f;
-            if (topCover > 0.0f) {
-                /* the flat top, then a soft fillet over the last quarter of the radius */
-                const float f0 = R * 0.72f;
-                V n{0, 0, 1};
-                float fil = 0.0f;
-                if (rt > f0) {
-                    fil = cl((rt - f0) / (R * 0.975f - f0));
-                    const float phi = fil * fil * 1.35f;
-                    n = nrm({std::sin(phi) * x / (rt + 1e-4f), std::sin(phi) * ty0 / (rt + 1e-4f), std::cos(phi)});
-                }
-                /* the bead-blasted grain (finer than the case's, turned per knob) and its sparkle-free micro tone */
-                const float gx = vnoise(x * 5.5f + tone * 90.0f, y * 5.5f, seed + 13u) - 0.5f, gy = vnoise(x * 5.5f - 31.0f, y * 5.5f, seed + 17u) - 0.5f;
-                n = nrm({n.x + gx * 0.10f, n.y + gy * 0.10f, n.z});
-                const float micro = (hashf(px, py, seed + 5u) - 0.5f) * (dark ? 0.05f : 0.035f);
-                /* the lamp: a broad softbox (wrapped diffuse), the room's light from above, the softbox's wide
-                   reflection on the fillet (a bright crescent up left, a dark one down right) and a small glint */
-                const float ndl = dot(n, LIGHT);
-                const float diff = std::max(0.0f, (ndl + 0.25f) / 1.25f);
-                const float room = 0.18f + 0.14f * (-n.y) + 0.06f * n.z;
-                const float thumb = std::exp(-((x - tx) * (x - tx) + (ty0 - ty) * (ty0 - ty)) / (R * R * 0.12f));
-                const float nh = std::max(0.0f, dot(n, HALF));
-                const float sheen = std::pow(nh, dark ? 7.0f : 10.0f) * (dark ? 0.07f + 0.05f * thumb : 0.13f + 0.08f * thumb);
-                const float rim = fil * std::pow(nh, 4.0f) * (dark ? 0.10f : 0.22f);
-                const float glint = std::pow(nh, 90.0f) * (dark ? 0.18f : 0.28f) * (0.6f + 0.4f * fil);
-                /* the fillet: darker where it turns away (occlusion), a polished ring where fingers grip it,
-                   grime packed in on the lower side */
-                const float occl = 1.0f - 0.30f * sstep(R * 0.80f, R * 0.975f, rt) * (0.5f + 0.5f * std::max(0.0f, ty0 / R + 0.3f));
-                const float grip = sstep(0.55f, 0.85f, fil) * (1.0f - sstep(0.85f, 1.0f, fil)) * vnoise(std::atan2(ty0, x) * 9.0f, 1.0f, seed + 23u);
-                const float grime = sstep(R * 0.86f, R * 0.97f, rt) * grimeAmt * vnoise(std::atan2(ty0, x) * 6.0f, 0.0f, seed + 21u) * (dark ? 0.15f : 0.28f) * (0.4f + 0.6f * sstep(-0.2f, 0.6f, ty0 / R));
-                topL = albedo * (room + 0.78f * diff) * occl * (1.0f - grime) * (1.0f + micro) + sheen + rim + glint + grip * (dark ? 0.02f : 0.05f);
-                if (dark) topL += albedo * 0.10f * (hashf(px, py, seed) - 0.5f);
-                /* the dot: sunk into the top - its upper wall in shadow, its lower wall catching the lamp */
-                if (dot_) {
-                    const float dd = std::sqrt((x - dX) * (x - dX) + (y - dY) * (y - dY));
-                    const float dc = cl((dotR - dd) / aa + 0.5f);
-                    if (dc > 0.0f) {
-                        const float wall = sstep(dotR * 0.45f, dotR, dd);
-                        const float side = ((x - dX) * 0.6f + (y - dY) * 0.75f) / (dotR + 1e-4f);   /* + toward the lower right */
-                        float dl = dark ? toL(0.86f) * (0.75f + 0.25f * diff) : toL(0.44f);
-                        dl *= 1.0f + wall * 0.35f * side;
-                        topL = topL * (1.0f - dc) + dl * dc;
+            const float topCover = cl((R * 0.985f - rt) / aa + 0.5f);
+            const float baseCover = cl((R - cd) / aa + 0.5f) * (y > topY ? 1.0f : 0.0f);
+            const float body = std::max(topCover, baseCover);
+            const float grain = (hashf(px, py, seed + 3u) - 0.5f) * (dark ? 0.40f : 0.16f)   /* the sandy grain, pixel fine */
+                              + (vnoise(x * 6.0f, y * 6.0f, seed + 9u) - 0.5f) * (dark ? 0.25f : 0.08f);
+            float lum = 0.0f;
+            if (body > 0.0f) {
+                if (topCover > 0.0f) {
+                    /* straight from above (as the photos): a flat disc, its edge a rounded bevel over the last tenth -
+                       the bevel's lower half catches the light as a thin bright rim, its upper right turns a hair
+                       darker; the disc itself falls off softly from the upper left to the lower right */
+                    const float bev = sstep(R * 0.88f, R * 0.985f, rt);
+                    const float ang = std::atan2(ty0, x);                     /* 0 right, +pi/2 down */
+                    const float below = std::max(0.0f, std::sin(ang));        /* 1 at the bottom of the rim */
+                    const float upRight = std::max(0.0f, std::cos(ang - 0.25f * 3.14159f - 3.14159f) ) ;
+                    float k = 0.90f - 0.06f * (x + ty0) / R;
+                    k += bev * (0.38f * below * below * (1.0f - sstep(R * 0.95f, R * 0.985f, rt) * 0.4f) - 0.06f * std::max(0.0f, -std::sin(ang)) * std::max(0.0f, std::cos(ang)));
+                    k -= 0.04f * bev * upRight;
+                    const float th = std::exp(-((x - tx) * (x - tx) + (ty0 - ty) * (ty0 - ty)) / (R * R * 0.15f)) * wear;
+                    k += th * (dark ? 0.6f : 0.03f);
+                    lum = alb * k * (1.0f + grain * (1.0f - 0.5f * th));
+                    if (dark) lum += 0.004f * th + bev * below * 0.012f;
+                    if (dot_) {   /* the dot: flat, darker grey (on the black knob: white), its upper rim in shadow */
+                        const float dd = std::sqrt((x - dX) * (x - dX) + (y - dY) * (y - dY));
+                        const float dc = cl((dotR - dd) / aa + 0.5f);
+                        if (dc > 0.0f) {
+                            const float rimShade = sstep(dotR * 0.55f, dotR, dd) * std::max(0.0f, -(y - dY) / dotR) * 0.25f;
+                            const float dl = (dark ? 0.85f : 0.20f) * (1.0f - rimShade) * (1.0f + grain * 0.5f);
+                            lum = lum * (1.0f - dc) + dl * dc;
+                        }
                     }
                 }
+                if (topCover < 1.0f && baseCover > 0.0f) {
+                    /* the side: in shadow under the chamfer, a little lighter at the foot (the case's light bouncing) */
+                    const float h = cl((y - (std::sqrt(std::max(0.0f, R * R - x * x)) + topY)) / (footY - topY + 1e-4f));
+                    const float side = alb * (0.42f + 0.10f * h - 0.12f * std::fabs(x / R)) * (1.0f + grain);
+                    lum = lum * topCover + side * (1.0f - topCover);
+                }
             }
-            const float bodyCover = std::max(topCover, baseCover);
-            const float lum = topCover > 0.0f ? topL * topCover + sideL * (1.0f - topCover) : sideL;
-            const float tint = dark ? 1.0f : 1.012f;   /* the aluminium a breath cooler than grey */
-            const float a = bodyCover + (1.0f - bodyCover) * shadow;
-            if (a <= 0.001f) { bd.setPixelColour(px, py, juce::Colours::transparentBlack); continue; }
-            const float k = bodyCover / a;   /* (a colour over its own alpha: black shadow under a lit body) */
+            const float a = body + (1.0f - body) * shadow;
+            if (a <= 0.002f) { bd.setPixelColour(px, py, juce::Colours::transparentBlack); continue; }
+            const float k = body / a;
+            const float tint = dark ? 1.0f : 1.01f;
             bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(toS(lum) * k, toS(lum) * k, toS(lum * tint) * k, a));
         }
     });
@@ -213,7 +186,7 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed)
     const int W = (int)std::lround(TW * sc), H = (int)std::lround(TH * sc);
     auto img = newImage(W, H);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
-    const float rad = std::min(w, h) * 0.11f, alb = toL(0.105f + (hashf(1, 1, seed) - 0.5f) * 0.01f);
+    const float rad = std::min(w, h) * 0.11f, alb = toL(0.070f + (hashf(1, 1, seed) - 0.5f) * 0.008f);
     const float wear = 0.5f + 0.5f * hashf(2, 3, seed);
     dfui::parallelRows(H, [&](int py) {
         for (int px = 0; px < W; ++px) {
@@ -243,7 +216,8 @@ juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed)
             const float diff = std::max(0.0f, dot(n, LIGHT));
             const float spec = std::pow(std::max(0.0f, dot(n, HALF)), 14.0f) * (0.035f + 0.05f * polish);
             const float dirt = (1.0f - cl(inside / 3.0f)) * 0.25f;
-            const float lum = alb * (0.45f + 0.75f * diff) * (1.0f - dirt) + spec;
+            const float topEdge = (y > 0.0f && y < 1.6f && inside > 0.4f) ? (1.0f - y / 1.6f) * 0.06f : 0.0f;   /* the upper edge catching the light */
+            const float lum = alb * (0.45f + 0.75f * diff) * (1.0f - dirt) * (1.0f + (hashf(px, py, seed + 7u) - 0.5f) * 0.12f) + spec + topEdge;
             const float a = cover + (1.0f - cover) * shadow;
             const float v = toS(lum) * cover / a;
             bd.setPixelColour(px, py, juce::Colour::fromFloatRGBA(v, v, v * 1.02f, a));
@@ -267,9 +241,9 @@ void lightBar(juce::Graphics &g, juce::Rectangle<float> bar, juce::Colour c, flo
         return;
     }
     /* on: a soft glow on the rubber around it (inside the key), the bar itself bright, its core nearly white */
-    for (int i = 4; i >= 1; --i) {
-        const float e = (float)i * 2.2f;
-        g.setColour(c.withAlpha(0.045f * on * (5.0f - (float)i)));
+    for (int i = 3; i >= 1; --i) {   /* (a tight glow: the original's bars are crisp) */
+        const float e = (float)i * 1.3f;
+        g.setColour(c.withAlpha(0.035f * on * (4.0f - (float)i)));
         g.fillRoundedRectangle(bar.expanded(e, e * 0.8f), r + e);
     }
     g.setColour(c.withMultipliedBrightness(0.85f).withAlpha(on));

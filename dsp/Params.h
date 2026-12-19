@@ -83,6 +83,7 @@ enum Global {
     G_QUANT,                            /* live recording: on the step (ON) or with its micro timing (OFF) */
     G_AGE,                              /* the circuit's age: drift, saturation, supply sag, crosstalk, hiss */
     G_EQ,                               /* EQUALIZER: a tilt on the main bus, dark (-) to bright (+) */
+    G_XOY,                              /* the X0Y fader: state X (-) .. the kit (0) .. state Y (+); the processor's */
     NGLOBAL
 };
 constexpr int NFXLFODST = G_FL_SPD;   /* the FX LFO's destinations: delay, reverb, distortion, compressor */

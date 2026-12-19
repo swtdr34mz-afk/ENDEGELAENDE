@@ -256,6 +256,19 @@ HzEditor::HzEditor(HzProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p)
         return f;
     });
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on, HiDPI included */
+    /* the first start: a welcome card once - an instrument to learn, not a preset dispenser */
+    welcome::firstRun("ENDEGELAENDE", false);
+    if (welcome::pending("ENDEGELAENDE")) {
+        welcome::Card::Info wi;
+        wi.plugin = "ENDEGELAENDE";
+        wi.title = juce::String::fromUTF8("ENDEGEL\xc3\x84NDE");
+        wi.glow = juce::Colour(0xffffcf5c);
+        wi.signature = {"ENDSTATION", "FUNKLOCH", "ABSTELLGLEIS"};
+        welcomeCard = std::make_unique<welcome::Card>(wi);
+        welcomeCard->onClose = [sp = juce::Component::SafePointer<HzEditor>(this)] { if (sp != nullptr) sp->welcomeCard.reset(); };
+        addAndMakeVisible(*welcomeCard);
+        welcomeCard->setBounds(getLocalBounds());
+    }
 }
 
 HzEditor::~HzEditor()
@@ -266,6 +279,7 @@ HzEditor::~HzEditor()
 
 void HzEditor::resized()
 {
+    if (welcomeCard != nullptr) welcomeCard->setBounds(getLocalBounds());
     help.place(0.8745f, 0.023f, 0.014f);
     float s = (float)getWidth() / (float)hzui::Panel::W;
     int barH = (int)std::lround(hzui::Bar::H * s);

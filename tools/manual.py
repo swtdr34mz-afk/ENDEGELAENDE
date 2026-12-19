@@ -9,8 +9,8 @@ MAN = [
  ('R', "STEP 2", "Pick SIG ENDSTATION in the bar on top. It plays."),
  ('R', "STEP 3", "Click the keys of the grid: each row is a track, each key a step. White light: a trig."),
  ('H', "The track columns", ""),
- ('R', "MODEL", "Turn it: the track's next machine (its picture and name show on the OLED; \"A\" in a box: an analog voice). Right click: the list, load a sample, clear the track."),
- ('R', "OLED", "Click: the track plays. Double click: load a sample. While a knob turns it shows that knob's value."),
+ ('R', "MODEL", "Turn it: the track's next machine (its picture and name show on the OLED; \"A\" in a box: an analog voice). Right click: your DAW's menu (MIDI learn)."),
+ ('R', "OLED", "Click: the track plays. Double click: load a sample. Right click: the track's menu (machine list, samples, copy and paste, clear). While a knob turns it shows that knob's value."),
  ('R', "A B C", "The machine's own three knobs - what they are depends on the machine (the OLED says)."),
  ('R', "PITCH / DECAY", "The machine's tuning and its decay (the amp's decay where the machine has none)."),
  ('R', "LFO / FX1 / FX2", "The LFO's depth, the send to the delay (FX1) and to the reverb (FX2)."),
@@ -29,7 +29,7 @@ MAN = [
  ('R', "SONG / PATTERN / KIT", "SONG: song mode and chains. PATTERN: the grid shows the patterns 1-64 - click one. KIT: the presets."),
  ('R', "REC / PLAY", "REC: the pads (and MIDI notes) you play are recorded. PLAY: start, stop; twice quickly: every tail off at once."),
  ('H', "The master row", ""),
- ('R', "X / Y and X0Y", "Click X (it lights): every track knob you turn now goes into state X, the sound stays as it is. Click X again: done. The same with Y. The fader: in the middle the kit as it is, left state X, right state Y, every knob morphing at once. X + MODEL: a random state for that track. X + CLEAR (or ALT + X): state X cleared."),
+ ('R', "X / Y and X0Y", "Click X (it lights): every track knob you turn now goes into state X, the sound stays as it is. Click X again: done. The same with Y. The fader: in the middle the kit as it is, left state X, right state Y, every knob morphing at once. X + MODEL: a random state for that track. X + CLEAR (or ALT + X): state X cleared. The fader is a parameter: automate it in your DAW or MIDI-learn it (right click)."),
  ('R', "FILL", "Hold it: the FILL conditions play."),
  ('R', "FX1 / FX2", "The delay's and the reverb's return."),
  ('R', "EQUALIZER", "A tilt on the whole mix: left darker, right brighter, the middle flat."),
@@ -47,7 +47,7 @@ MAN = [
  ('P', "ENDEGEL\u00c4NDE by swtdr34mz. Unofficial and independent: not made, endorsed or supported by Polyend. No samples or code of theirs inside.", ""),
 ]
 TIPS = [
- ("Model", "The track's machine. Right click: the list, load a sample."), ("Display", "Click: play the track. Double click: load a sample."),
+ ("Model", "The track's machine. Right click: MIDI learn."), ("Display", "Click: play. Double click: load a sample. Right click: the track's menu."),
  ("A", "The machine's first own knob."), ("B", "The machine's second own knob."), ("C", "The machine's third own knob."),
  ("Pitch", "The machine's tuning."), ("Decay", "How long it rings."), ("LFO", "The LFO's depth."),
  ("FX1", "Send to the delay."), ("FX2", "Send to the reverb."), ("Pan", "Left to right."), ("Volume", "The track's level."),

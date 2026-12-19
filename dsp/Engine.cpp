@@ -917,8 +917,7 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
     const float cMix = fxEff(G_CMP_MIX), cVol = fxEff(G_CMP_VOL) * 1.25f;
     const float vol = gp(G_VOLUME) * 1.25f;
     /* EQUALIZER: a tilt around 700 Hz, up to 6 dB each way (lows down as the highs come up) */
-    const float tilt = bip(gp(G_EQ)), eqA = lpA(700.0f, sr);
-    const float eqLo = std::pow(10.0f, -tilt * 6.0f / 20.0f), eqHi = std::pow(10.0f, tilt * 6.0f / 20.0f);
+    const float tilt = bip(gp(G_EQ)), eqA = lpA(700.0f, sr), eqS = 1.0f - std::exp(-1.0f / (0.02f * sr));
     const float scA = lpA(seq == 3 ? 1200.0f : 200.0f, sr);
     const float relLim = co(0.08f, sr);
     float grMax = 0.0f;
@@ -1003,9 +1002,12 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         mR = (mR * (1.0f - cMix) + mR * cg * cMix) * cVol;
         if (delPost) { mL += dL; mR += dR; }
         if (revPost) { mL += rL; mR += rR; }
-        if (std::fabs(tilt) > 0.002f) {
-            eqL += eqA * (mL - eqL); eqR += eqA * (mR - eqR);
-            mL = eqL * eqLo + (mL - eqL) * eqHi; mR = eqR * eqLo + (mR - eqR) * eqHi;
+        eqTilt += eqS * (tilt - eqTilt);
+        eqL += eqA * (mL - eqL); eqR += eqA * (mR - eqR);   /* (always running: switching it in later can't click) */
+        if (std::fabs(eqTilt) > 0.0005f) {
+            const float k = eqTilt * 0.3454f;   /* (6 dB = e^0.691 at full tilt) */
+            const float lo = std::exp(-k * 2.0f), hi = std::exp(k * 2.0f);
+            mL = eqL * lo + (mL - eqL) * hi; mR = eqR * lo + (mR - eqR) * hi;
         }
         mL *= vol; mR *= vol;
         /* hearing safety: no DC, no broken numbers, nothing above -3 dBFS */

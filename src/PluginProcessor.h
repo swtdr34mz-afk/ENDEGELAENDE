@@ -179,7 +179,8 @@ public:
     /* X0Y: two states of the track knobs (NaN: not in it); the fader in the middle (0) is the kit as it is, at -1
        state X, at +1 state Y, in between a morph. A held scene still wins. */
     float xoy[2][hz::NTR][hz::NLOCKABLE];
-    std::atomic<float> xoyPos{0.0f};
+    float xoyPos() const { return value(hz::gidx(hz::G_XOY)) * 2.0f - 1.0f; }   /* (the fader is a parameter: automation, MIDI learn) */
+    void setXoy(float pos);
     float engineSceneVal(int t, int q) const;   /* (the snapshot's check: what the engine was given) */
     std::atomic<float> perfAmt[NSCENE];
     std::atomic<float> quickPerf{1.0f};

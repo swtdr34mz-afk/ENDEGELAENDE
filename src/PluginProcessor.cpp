@@ -35,6 +35,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HzProcessor::createLayout()
     return layout;
 }
 
+void HzProcessor::setXoy(float pos) { setValue(hz::gidx(hz::G_XOY), juce::jlimit(0.0f, 1.0f, pos * 0.5f + 0.5f)); }
+
 float HzProcessor::engineSceneVal(int t, int q) const { return engine->sceneVal[t][q]; }
 
 juce::AudioProcessor::BusesProperties HzProcessor::buses()
@@ -561,7 +563,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     const int sc = sceneOn.load();
     const float qp = quickPerf.load();
     const float mo = morphB.empty() ? 0.0f : morph.load();
-    const float xp = xoyPos.load();
+    const float xp = xoyPos();
     const int xs = xp < 0.0f ? 0 : 1;
     const float xa = std::fabs(xp);
     for (int tr_ = 0; tr_ < NTR; ++tr_)
@@ -991,7 +993,7 @@ juce::ValueTree HzProcessor::projectTree() const
     t.setProperty("accentGhost", accentGhost.load(), nullptr);
     t.setProperty("rndSlew", rndSlew.load(), nullptr);
     t.setProperty("cmpKey", cmpKey.load(), nullptr);
-    t.setProperty("xoy", blob(xoy, sizeof xoy), nullptr); t.setProperty("xoyPos", (double)xoyPos.load(), nullptr);
+    t.setProperty("xoy", blob(xoy, sizeof xoy), nullptr);
     t.setProperty("sampleSteps", sampleSteps.load(), nullptr);
     t.setProperty("padScale", padScale.load(), nullptr);
     t.setProperty("padFold", padFold.load(), nullptr);
@@ -1070,7 +1072,6 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
     cmpKey.store(juce::jlimit(-1, NTR - 1, (int)t.getProperty("cmpKey", -1)));
     if (!unblob(t.getProperty("xoy").toString(), xoy, sizeof xoy))
         for (auto &s : xoy) for (auto &tr_ : s) for (float &x : tr_) x = NaNf;
-    xoyPos.store(juce::jlimit(-1.0f, 1.0f, (float)(double)t.getProperty("xoyPos", 0.0)));
     sampleSteps.store(juce::jlimit(0, 64, (int)t.getProperty("sampleSteps", 16)));
     padScale.store(juce::jlimit(0, NPADSCALE - 1, (int)t.getProperty("padScale", 0)));
     padFold.store((bool)t.getProperty("padFold", true));

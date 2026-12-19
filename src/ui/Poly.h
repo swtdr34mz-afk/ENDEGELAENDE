@@ -14,7 +14,7 @@ namespace poly
 /* the case face, w x h units at sc pixels a unit (its corners rounded, outside them transparent) */
 juce::Image face(float w, float h, float sc, juce::uint32 seed);
 /* the margin a knob's picture has around it (its shadow) */
-inline float knobMargin(float d) { return d * 0.42f; }
+inline float knobMargin(float d) { return d * 1.0f; }   /* (room for the long soft shadow: it fades out well inside) */
 /* a knob at its angle (radians, 0 = up): picture (d + 2 * knobMargin(d)) units square, its centre the knob's.
  * dark: the black anodised one; dot: its pointer dot (the endless encoders have none) */
 juce::Image knob(float d, bool dark, bool dot, juce::uint32 seed, float sc, float angle);
