@@ -1,3 +1,12 @@
 # Changes
 
 ## Unreleased
+[major]
+- First release: an eight-track hybrid drum machine in the spirit of the Polyend Drums - four analog-style and four digital tracks, every knob on the panel.
+- 64-step sequencer with chance, repeat, micromove and parameter locks on held steps; 4 x 16 grid, four tracks at a time.
+- X0Y fader between two scenes, FILL, delay, reverb, EQ tilt and compressor on the master.
+- Sample track for your own WAVs (drag one onto a track column); no factory library.
+- Three SIGNATURE kits to learn from: ENDSTATION, FUNKLOCH, ABSTELLGLEIS.
+- SOUND and SEQ views for the deep editing; tooltips and the manual behind the ? key.
+- The X0Y fader is a parameter: automate it or MIDI-learn it. A welcome card on the first start.
+- Copy and paste tracks (steps and sound), clear one knob's locks on a track, mutes that let the grid follow, backlit function keys.
