@@ -692,6 +692,8 @@ struct Panel::GridKey : juce::Component
         if (state == 1) on = 0.95f;
         if (state == 2) on = 0.95f, c = juce::Colour(0xffd7ecff);
         if (state == 3) on = 0.45f;
+        if (state == 4) on = 0.95f, c = juce::Colour(0xffffcf5c);   /* FILL EDIT: plays in a fill */
+        if (state == 5) on = 0.40f, c = juce::Colour(0xffffcf5c);   /* FILL EDIT: plays outside one */
         if (dim && on > 0.0f) on *= 0.35f;
         if (play) c = LIGHT_GOLD, on = juce::jmax(on, 0.9f);
         if (held) c = LIGHT_RED, on = 1.0f;
@@ -890,8 +892,14 @@ void Panel::build()
     fader = add<Fader>(*this);
     {   /* FILL: held, the FILL conditions play */
         auto *k = dark(2, L::BX[3]);
-        k->onPress = [this] { proc.fillHeld.store(true); message(sel(), "FILL", "ON"); };
-        k->onRelease = [this] { proc.fillHeld.store(false); };
+        k->onPress = [this] { proc.fillHeld.store(true); fillDownAt = juce::Time::getMillisecondCounterHiRes(); message(sel(), "FILL", "ON"); };
+        k->onRelease = [this] {
+            proc.fillHeld.store(false);
+            if (juce::Time::getMillisecondCounterHiRes() - fillDownAt < 250.0) {   /* a short click: FILL EDIT - steps clicked now play only in a fill */
+                fillEdit = !fillEdit;
+                message(sel(), "FILL EDIT", fillEdit ? "ON" : "OFF");
+            }
+        };
     }
     dark(3, L::BX[4])->rebind(gidx(G_DLY_VOL));
     dark(4, L::BX[5])->rebind(gidx(G_REV_VOL));
@@ -1018,6 +1026,21 @@ void Panel::gridClick(int row, int col, const juce::ModifierKeys &m, bool hold)
         return;
     }
     if (!held.empty()) { held.clear(); return; }
+    if (fillEdit) {   /* FILL EDIT: a step plays only in a fill; again: only outside one; again: always */
+        juce::String b;
+        proc.editCurrent([&](Pattern &p) {
+            Step &st = p.t[t].s[s];
+            if (st.type != TRIG_NOTE) { st.type = TRIG_NOTE; st.cond = C_FILL; }
+            else if (st.cond == C_FILL) st.cond = C_NFILL;
+            else if (st.cond == C_NFILL) st.cond = C_NONE;
+            else st.cond = C_FILL;
+            st.condA = 0;
+            b = st.cond == C_FILL ? "FILL" : st.cond == C_NFILL ? "!FILL" : "ALWAYS";
+            if (!single && p.t[t].length < s + 1 && s >= 16) p.t[t].length = (uint8_t)juce::jmin(NSTEP, ((s / 16) + 1) * 16);
+        });
+        message(t, "STEP " + juce::String(s + 1), b);
+        return;
+    }
     if (m.isShiftDown() || alt) {   /* ALT (or Shift) + a step: a trigless lock */
         proc.editCurrent([&](Pattern &p) { Step &st = p.t[t].s[s]; st.type = st.type == TRIG_LOCK ? TRIG_NONE : TRIG_LOCK; });
         return;
@@ -1090,10 +1113,12 @@ void Panel::stepEdit(int what, int n)
         for (auto &[t, s] : held) {
             Step &st = p.t[t].s[s];
             if (st.type == TRIG_NONE) st.type = TRIG_NOTE;
-            if (what == 0) {   /* CHANCE: 100 % down to 1 % (the probability condition) */
-                int i = st.cond == C_PCT ? st.condA : 21;
-                i = juce::jlimit(0, 21, i + n);
-                if (i >= 21) { st.cond = C_NONE; st.condA = 0; b = "100%"; }
+            if (what == 0) {   /* CHANCE: 1 % up to 100 %, then FILL and !FILL (the conditions FILL plays) */
+                int i = st.cond == C_PCT ? st.condA : st.cond == C_FILL ? 22 : st.cond == C_NFILL ? 23 : 21;
+                i = juce::jlimit(0, 23, i + n);
+                if (i == 22) { st.cond = C_FILL; st.condA = 0; b = "FILL"; }
+                else if (i == 23) { st.cond = C_NFILL; st.condA = 0; b = "!FILL"; }
+                else if (i >= 21) { st.cond = C_NONE; st.condA = 0; b = "100%"; }
                 else { st.cond = C_PCT; st.condA = (uint8_t)i; b = juce::String(PCT_VALUES[i]) + "%"; }
                 a = "CHANCE";
             } else if (what == 1) {   /* REPEAT: off, then faster and faster retrigs */
@@ -1180,6 +1205,7 @@ void Panel::settingsMenu()
     toggle(3, "Metronome", G_CLICK);
     m.addItem(4, "Separate outputs", true, proc.separateOuts() != nullptr && proc.separateOuts()->getValue() > 0.5f);
     m.addItem(5, "MIDI: channel 1-8 plays track 1-8", true, proc.multiMap.load());
+    m.addItem(7, "FREE RUN: tracks keep counting across DAW loops and restarts", true, proc.freeRun.load());
     m.addSeparator();
     m.addItem(6, "Clear both X0Y states");
     m.showMenuAsync(juce::PopupMenu::Options(), [this](int r) {
@@ -1189,6 +1215,7 @@ void Panel::settingsMenu()
         if (r == 3) flip(G_CLICK);
         if (r == 4 && proc.separateOuts() != nullptr) proc.separateOuts()->setValueNotifyingHost(proc.separateOuts()->getValue() > 0.5f ? 0.0f : 1.0f);
         if (r == 5) proc.multiMap.store(!proc.multiMap.load());
+        if (r == 7) { proc.freeRun.store(!proc.freeRun.load()); message(sel(), "FREE RUN", proc.freeRun.load() ? "ON" : "OFF"); }
         if (r == 6) for (auto &st : proc.xoy) for (auto &tr : st) for (float &x : tr) x = std::numeric_limits<float>::quiet_NaN();
     });
 }
@@ -1278,6 +1305,7 @@ void Panel::poll()
             bool locks = false;
             for (const auto &l : step.lock) locks = locks || l.p != 255;
             st = step.type == TRIG_NOTE ? ((locks || step.cond != C_NONE || step.retrig) ? 2 : 1) : (step.type == TRIG_LOCK ? 3 : 0);
+            if (fillEdit && step.type == TRIG_NOTE && (step.cond == C_FILL || step.cond == C_NFILL)) st = step.cond == C_FILL ? 4 : 5;   /* FILL EDIT: the fill steps in gold */
             dm = s >= ts.length || (st != 0 && step.mute) || ((proc.mutes.load() >> t) & 1);
             play = proc.showsPlay() && proc.stepNow[t].load() == s;
             hl = std::find(held.begin(), held.end(), std::make_pair(t, s)) != held.end();

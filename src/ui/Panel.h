@@ -54,6 +54,8 @@ public:
     int page = 0;                    /* the 16 steps the grid shows: 1-16 (0) ... 49-64 (3) */
     std::vector<std::pair<int, int>> held;   /* the held steps (track, step) */
     bool alt = false, muteMode = false, patMode = false;
+    bool fillEdit = false;   /* FILL EDIT: a short click on FILL; grid clicks set FILL / !FILL steps */
+    double fillDownAt = 0.0;
     bool single = false;             /* PAGE pressed: the grid is one track's 64 steps */
     int xyRec = -1;                  /* X or Y held (latched): the track knobs write that X0Y state */
     void randomXY(int t);

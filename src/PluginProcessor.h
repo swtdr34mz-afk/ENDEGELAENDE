@@ -195,6 +195,7 @@ public:
     std::atomic<bool> internalPlay{false}, hostPlaying{false};
     std::atomic<bool> ownTempo{false};              /* TAP or the TEMPO knob was used: its own tempo while the host is stopped (FUNC + TAP: the host's again) */
     std::atomic<bool> multiMap{false};
+    std::atomic<bool> freeRun { false };   /* FREE RUN: the tracks keep counting across DAW loops, jumps and restarts */
     std::atomic<int> loopPage{-1};                  /* PAGE LOOP: the page that loops (-1 off) */
     std::atomic<bool> accentGhost{false};           /* accent trigs as ghost notes */
     std::atomic<bool> rndSlew{false};
@@ -251,7 +252,7 @@ private:
     int poolVersionEngine = 0;
     std::vector<float> kit;
     double internalPpq = 0.0, patStartPpq = 0.0;
-    double seqAnchorPpq = 0.0, lastHostPpq = -1.0e9;   /* where the tracks count from: the start of play or of a new pattern (not each pass: lanes of other lengths run on) */
+    double seqAnchorPpq = 0.0, lastHostPpq = -1.0e9, lastEnginePpq = 0.0;   /* where the tracks count from: the start of play or of a new pattern (not each pass: lanes of other lengths run on) */
     double nextDecidedAt = -1.0;
     std::vector<float> resBuf;                 /* (sized in prepareToPlay: 60 s) */
     int resPos = 0, resLen = 0, prevN = 0;
