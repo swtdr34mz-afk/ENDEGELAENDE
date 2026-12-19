@@ -826,13 +826,15 @@ void Studio::applyGroove(const float *off, float swing)
 
 bool Studio::isInterestedInFileDrag(const juce::StringArray &f)
 {
-    for (const auto &s : f) if (juce::File(s).hasFileExtension("mid;midi")) return true;
+    for (const auto &s : f) if (juce::File(s).hasFileExtension("mid;midi;wav;aif;aiff;flac;mp3;ogg")) return true;
     return false;
 }
 
 /* a MIDI file's groove: how far its notes sit off the 16th grid, averaged per 16th of the bar */
 void Studio::filesDropped(const juce::StringArray &f, int, int)
 {
+    /* a sound file: onto the selected track (like on the panel) */
+    if (juce::File(f[0]).hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) { proc.loadSampleToTrack(juce::File(f[0]), proc.selTrack.load()); repaint(); return; }
     juce::FileInputStream in{juce::File(f[0])};
     juce::MidiFile mf;
     if (!in.openedOk() || !mf.readFrom(in)) return;

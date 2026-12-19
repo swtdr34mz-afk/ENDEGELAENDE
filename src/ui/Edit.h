@@ -12,9 +12,12 @@
 
 namespace hzui
 {
-class Edit : public juce::Component, private juce::Timer
+class Edit : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
+    /* a sound file dropped on SOUND: the selected track's sample */
+    bool isInterestedInFileDrag(const juce::StringArray &f) override { for (auto &s : f) if (juce::File(s).hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) return true; return false; }
+    void filesDropped(const juce::StringArray &f, int, int) override { for (auto &s : f) if (juce::File(s).hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) { proc.loadSampleToTrack(juce::File(s), track()); repaint(); return; } }
     explicit Edit(HzProcessor &p);
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
