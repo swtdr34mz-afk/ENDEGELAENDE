@@ -351,6 +351,54 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        {   /* FILL from the panel: CHANCE past 100 % gives FILL and !FILL; FILL EDIT sets fill steps with a click */
+            auto &pnl = pe->getPanel();
+            auto condAt = [&](int st) { for (const auto &tr : proc.current().t) if (tr.s[st].type == hz::TRIG_NOTE) return (int)tr.s[st].cond; return -1; };
+            proc.editCurrent([](hz::Pattern &p) { for (auto &tr : p.t) { tr.s[5] = hz::Step(); tr.s[6] = hz::Step(); } });
+            pnl.gridClick(0, 5, {}, true);   /* hold step 6 of track 1 */
+            pnl.stepEdit(0, 1);
+            const bool f1 = condAt(5) == hz::C_FILL;
+            pnl.stepEdit(0, 1);
+            const bool f2 = condAt(5) == hz::C_NFILL;
+            pnl.stepEdit(0, -2);
+            const bool f3 = condAt(5) == hz::C_NONE;
+            pnl.gridClick(0, 5, {}, true);   /* let go */
+            pnl.fillEdit = true;
+            pnl.gridClick(0, 6, {}, false);
+            const bool f4 = condAt(6) == hz::C_FILL;
+            pnl.gridClick(0, 6, {}, false);
+            const bool f5 = condAt(6) == hz::C_NFILL;
+            pnl.fillEdit = false;
+            const bool ok = f1 && f2 && f3 && f4 && f5;
+            std::printf("fill from the panel: %s (%d%d%d%d%d)\n", ok ? "passed" : "FAILED", f1, f2, f3, f4, f5);
+            fails += ok ? 0 : 1;
+            proc.editCurrent([](hz::Pattern &p) { for (auto &tr : p.t) { tr.s[5] = hz::Step(); tr.s[6] = hz::Step(); } });
+        }
+        {   /* FREE RUN: stop and play again, the 12-step kick goes on from where it was */
+            HzProcessor pr;
+            pr.setCurrentProgram(1);
+            pr.setPlayConfigDetails(0, 2 * (1 + hz::NVOICE), 48000.0, 512);
+            pr.prepareToPlay(48000.0, 512);
+            pr.editCurrent([](hz::Pattern &p) { p.t[hz::T_KD].length = 12; });
+            pr.freeRun.store(true);
+            juce::AudioBuffer<float> b(2 * (1 + hz::NVOICE), 256); juce::MidiBuffer mm;
+            pr.setInternalPlay(true);
+            const int blocks = (int)std::lround(48000.0 * 60.0 / pr.bpmNow.load() * 5.0 / 256.0);   /* about 20 steps */
+            for (int i = 0; i < 4; ++i) { b.clear(); pr.processBlock(b, mm); }
+            const double bpm = pr.bpmNow.load();
+            const int n20 = (int)std::lround(48000.0 * 60.0 / bpm * 5.0 / 256.0);
+            for (int i = 4; i < n20; ++i) { b.clear(); pr.processBlock(b, mm); }
+            const int before = pr.stepNow[hz::T_KD].load();
+            pr.setInternalPlay(false);
+            for (int i = 0; i < 20; ++i) { b.clear(); pr.processBlock(b, mm); }
+            pr.setInternalPlay(true);
+            b.clear(); pr.processBlock(b, mm); b.clear(); pr.processBlock(b, mm);
+            const int after = pr.stepNow[hz::T_KD].load();
+            const bool ok = before > 0 && (after == before || after == (before + 1) % 12);
+            std::printf("free run: %s (step %d, after a restart %d)\n", ok ? "passed" : "FAILED", before, after);
+            fails += ok ? 0 : 1;
+            (void)blocks;
+        }
         {   /* polyrhythm: a 12-step kick against 16-step tracks keeps drifting (it used to restart every pass) */
             HzProcessor pr;
             pr.setCurrentProgram(1);

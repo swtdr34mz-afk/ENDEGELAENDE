@@ -497,6 +497,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         internalPpq = 0.0;
         patStartPpq = hostPlay ? hostPpq : 0.0;
         seqAnchorPpq = patStartPpq;
+        if (freeRun.load()) seqAnchorPpq = hostPlay ? 0.0 : -lastEnginePpq;   /* FREE RUN: the DAW's song position, or on from where it stopped */
         if (nextPat.load() >= 0) { switchTo(nextPat.exchange(-1)); }
         else if (songMode.load()) {            /* SONG MODE: from the first row */
             const juce::SpinLock::ScopedTryLockType lk(lock);
@@ -506,7 +507,8 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     }
     else if (play && hostPlay && (hostPpq < lastHostPpq - 1.0e-3 || hostPpq > lastHostPpq + 1.0)) {
         /* the DAW jumped (a loop going round, the playhead moved): count from there, as if play started there */
-        patStartPpq = seqAnchorPpq = hostPpq;
+        patStartPpq = hostPpq;
+        if (!freeRun.load()) seqAnchorPpq = hostPpq;
         nextDecidedAt = -1.0;
         e.restart();
     }
@@ -547,7 +549,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
                 if (want >= 0 && (mode >= 1 || t.ppq - patStartPpq >= len)) {
                     curPat.store(nextPat.exchange(-1));
                     ++patVersion;
-                    if (mode != 2) { patStartPpq = t.ppq; seqAnchorPpq = t.ppq; e.restart(); }
+                    if (mode != 2) { patStartPpq = t.ppq; if (!freeRun.load()) seqAnchorPpq = t.ppq; e.restart(); }
                     if (rowPending >= 0) { rowPlaying = rowPending; rowPending = -1; }
                 }
                 if (t.ppq - patStartPpq >= len && rowPending >= 0) { rowPlaying = rowPending; rowPending = -1; }   /* (the same pattern again: its next row) */
@@ -601,6 +603,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     }
     e.ccFilter = ccFilter;
     t.ppq -= seqAnchorPpq;   /* (the engine counts from where play or the pattern started, so a 12-step lane drifts against a 16-step one) */
+    if (t.playing) lastEnginePpq = t.ppq + n * spb;
 
     /* the outputs: the main out, and the voices whose own output is on */
     float *L = buffer.getWritePointer(0);
@@ -998,6 +1001,7 @@ juce::ValueTree HzProcessor::projectTree() const
     t.setProperty("pat", curPat.load(), nullptr);
     t.setProperty("mode", changeMode.load(), nullptr);
     t.setProperty("daw", dawMode.load(), nullptr);
+    t.setProperty("freeRun", freeRun.load(), nullptr);
     t.setProperty("multiMap", multiMap.load(), nullptr);
     t.setProperty("accentGhost", accentGhost.load(), nullptr);
     t.setProperty("rndSlew", rndSlew.load(), nullptr);
@@ -1078,6 +1082,7 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
     curPat.store(juce::jlimit(0, NPAT - 1, (int)t.getProperty("pat", 0)));
     changeMode.store((int)t.getProperty("mode", 0));
     dawMode.store((bool)t.getProperty("daw", false));
+    freeRun.store((bool)t.getProperty("freeRun", false));
     multiMap.store((bool)t.getProperty("multiMap", false));
     accentGhost.store((bool)t.getProperty("accentGhost", false));
     rndSlew.store((bool)t.getProperty("rndSlew", false));
