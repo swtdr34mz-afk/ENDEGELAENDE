@@ -691,8 +691,24 @@ int main()
             CHECK(o.finite && o.peak > 0.05f && o.peak < 0.99f, "%s: peak %.3f", MACH_NAME[m], o.peak);
         }
         const auto &tm = machinesFor(T_TM), &cy = machinesFor(T_CY);
-        CHECK(tm.back() == M_SY_CHORD_H && cy.back() == M_SY_CHORD, "the chord voices are not at the lists' ends");
-        CHECK(machValueFromV1(T_TM, choiceValue(2, (int)tm.size() - 1)) == choiceValue(2, (int)tm.size()), "an old machine value moves");
+        CHECK(machinesFor(T_TM)[(size_t)machListSize(2, T_TM) - 1] == M_SY_CHORD_H && machinesFor(T_CY)[(size_t)machListSize(2, T_CY) - 1] == M_SY_CHORD, "the chord voices are not where 1.3 put them");
+        (void)tm; (void)cy;
+        for (int v : {1, 2}) for (int t = 0; t < NTR; ++t)
+            CHECK(machinesFor(t)[(size_t)choiceIndex(machValueFrom(v, t, choiceValue(2, machListSize(v, t))), (int)machinesFor(t).size())] == machinesFor(t)[2], "an old machine value moves (v%d, track %d)", v, t);
+        /* 1.5: every machine on every track */
+        for (int t = 0; t < NTR; ++t) CHECK((int)machinesFor(t).size() == NMACH, "track %d has %d of %d machines", t, (int)machinesFor(t).size(), NMACH);
+    }
+    {   /* ANALOG SUMMING: small signals pass, loud ones get round, nothing breaks; every global sits where its enum says */
+        for (float amt : {0.0f, 0.55f, 1.0f}) {
+            auto e = std::make_unique<Engine>(); e->prepare(SR);
+            e->setParam(gidx(G_ANALOG), amt);
+            e->setMachine(T_KD, M_BD_HARD);
+            e->hit(T_KD, 1.0f, 0, 0.3f);
+            Out o = run(*e, SR, 0.8f);
+            CHECK(o.finite && o.peak > 0.05f && o.peak <= 0.7080f, "analog %.2f: peak %.3f", amt, o.peak);
+        }
+        CHECK(std::string(params()[(size_t)gidx(G_EQ)].id) == "eq_tilt" && std::string(params()[(size_t)gidx(G_ANALOG)].id) == "analog"
+              && std::string(params()[(size_t)gidx(G_XOY)].id) == "xoy" && std::string(params()[(size_t)gidx(G_AGE)].id) == "age", "the globals are out of order");
     }
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

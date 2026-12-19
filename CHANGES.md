@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Any sound on any track: every machine is on every track now (a track's own first, then all the others).
+- Analog character: a new analog summing stage (output transformer saturation, low-end weight, softer top) and every hit on the analog tracks a little different; SETTINGS > Analog character: OFF, LIGHT, WARM, HOT, WRECKED.
+- Chords easier to find: on a chord voice, knob A picks the chord and the OLED names it (MAJ, MIN7, SUS4 ...).
 
 ## 1.4
 - The name is printed big on the case now, with the kind of machine beside it.

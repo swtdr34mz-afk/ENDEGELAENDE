@@ -43,8 +43,10 @@ extern const char *const MACH_KNOB[NMACH][8];       /* the SRC page's eight knob
 extern const float MACH_DEF[NMACH][8];              /* their defaults (0..1) */
 /* the machines a track may run (the hardware's list), in the order the MACHINE knob steps through them */
 const std::vector<int> &machinesFor(int track);
-/* a machine value saved before 1.3 (shorter lists) as it is now */
-float machValueFromV1(int track, float v);
+/* a machine value saved with an older list (version 1: before 1.3, 2: before 1.5) as it is now; the lists' sizes */
+float machValueFrom(int version, int track, float v);
+int machListSize(int version, int track);
+inline float machValueFromV1(int track, float v) { return machValueFrom(1, track, v); }
 
 /* a track's parameters: five pages of eight, then the machine and the TRIG page's defaults */
 enum TrackParam {
@@ -87,6 +89,7 @@ enum Global {
     G_AGE,                              /* the circuit's age: drift, saturation, supply sag, crosstalk, hiss */
     G_EQ,                               /* EQUALIZER: a tilt on the main bus, dark (-) to bright (+) */
     G_XOY,                              /* the X0Y fader: state X (-) .. the kit (0) .. state Y (+); the processor's */
+    G_ANALOG,                           /* (1.5) the analog summing: transformer saturation, low-end weight, the highs rolled off */
     NGLOBAL
 };
 constexpr int NFXLFODST = G_FL_SPD;   /* the FX LFO's destinations: delay, reverb, distortion, compressor */

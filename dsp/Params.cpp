@@ -1,3 +1,4 @@
+#include <algorithm>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Params.h"
@@ -130,6 +131,7 @@ static const char *const SLICES[7] = {"OFF", "2", "4", "8", "16", "32", "64"};
 static const char *const VOICES[2] = {"CLASSIC", "SPLIT"};
 
 int *v1Size();
+int *v2Size();
 const std::vector<int> &machinesFor(int track)
 {
     static std::vector<int> lists[NTR];
@@ -155,16 +157,27 @@ const std::vector<int> &machinesFor(int track)
         lists[T_TM].push_back(M_SY_CHORD_H); lists[T_PC].push_back(M_SY_CHORD_H);
         lists[T_CY].push_back(M_SY_CHORD);
         add(lists[T_SP], {M_SY_CHORD, M_SY_CHORD_H});
+        for (int t = 0; t < NTR; ++t) v2Size()[t] = (int)lists[t].size();
+        /* 1.5: every machine on every track - what a track lacked comes after its own (again only at the end) */
+        for (int t = 0; t < NTR; ++t)
+            for (int m = 0; m < NMACH; ++m)
+                if (std::find(lists[t].begin(), lists[t].end(), m) == lists[t].end()) lists[t].push_back(m);
     }
     return lists[track];
 }
 
 int *v1Size() { static int n[NTR] = {}; return n; }
+int *v2Size() { static int n[NTR] = {}; return n; }
 
-float machValueFromV1(int track, float v)
+int machListSize(int version, int track)
 {
     machinesFor(0);
-    const int n1 = v1Size()[track], n2 = (int)machinesFor(track).size();
+    return version <= 1 ? v1Size()[track] : version == 2 ? v2Size()[track] : (int)machinesFor(track).size();
+}
+
+float machValueFrom(int version, int track, float v)
+{
+    const int n1 = machListSize(version, track), n2 = machListSize(3, track);
     return n1 == n2 ? v : choiceValue(choiceIndex(v, n1), n2);
 }
 
@@ -317,6 +330,7 @@ const std::vector<ParamDef> &params()
     g(G_AGE, "age", "Circuit Age", "AGE", 0.35f, K_U);
     g(G_EQ, "eq_tilt", "Equalizer", "EQ", 0.5f, K_BI);
     g(G_XOY, "xoy", "X0Y Fader", "X0Y", 0.5f, K_BI);
+    g(G_ANALOG, "analog", "Analog Summing", "ANALOG", 0.55f, K_U);
     return v;
 }
 
@@ -333,6 +347,11 @@ std::string paramText(int p, float v, int machine)
     if (p < 0 || p >= (int)ps.size())
         return "";
     const ParamDef &d = ps[(size_t)p];
+    /* a chord voice's CHD knob: the chord's name */
+    if (machine >= 0 && machine < NMACH && d.track >= 0 && d.tp >= TP_SRC0 && d.tp <= TP_SRC7 && std::string(MACH_KNOB[machine][d.tp - TP_SRC0]) == "CHD") {
+        static const char *const CH[12] = {"MAJ", "MIN", "7", "MIN7", "MAJ7", "SUS2", "SUS4", "POWER", "MIN9", "ADD9", "DIM", "AUG"};
+        return CH[std::min(11, (int)(v * 12.0f))];
+    }
     const int v127 = (int)std::lround(v * 127.0f);
     switch (d.kind) {
     case K_CHOICE: case K_ONOFF: return d.choices ? std::string(d.choices[choiceIndex(v, d.steps)]) : fmt("%.0f", choiceIndex(v, d.steps) + 1);
