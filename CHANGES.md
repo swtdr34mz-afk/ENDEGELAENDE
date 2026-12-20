@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SEQ: click a step and swipe sideways to paint the row - on, or off when the first step was set. A whole hat row is gone in one move; up and down is still velocity.
 
 ## 1.7
 - Manual: dragging a pattern into the DAW as MIDI is explained now. <!-- no-announce -->
