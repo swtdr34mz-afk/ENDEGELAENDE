@@ -358,6 +358,33 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        {   /* SEQ: a click on a step and a sideways swipe paints the row on or off; up/down stays velocity */
+            hzui::Studio st(proc);
+            st.setSize(1400, 1100);
+            const int T = 4;
+            proc.editCurrent([&](hz::Pattern &p) { for (auto &x : p.t[T].s) x.clear(); p.t[T].s[5].type = hz::TRIG_NOTE; });
+            auto src = juce::Desktop::getInstance().getMainMouseSource();
+            const float y = 70.0f + T * 90.0f + 45.0f;
+            auto px = [](int i) { return 166.0f + i * 50.0f + 25.0f; };
+            auto swipe = [&](juce::Point<float> a, juce::Point<float> b) {
+                const auto t0 = juce::Time::getCurrentTime();
+                auto ev = [&](juce::Point<float> q) { return juce::MouseEvent(src, q, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &st, &st, t0, a, t0, 1, false); };
+                st.mouseDown(ev(a));
+                for (int k = 1; k <= 6; ++k) st.mouseDrag(ev(a + (b - a) * (k / 6.0f)));
+                st.mouseUp(ev(b));
+            };
+            auto count = [&] { int n = 0; for (int i = 0; i < 16; ++i) n += proc.current().t[T].s[i].type == hz::TRIG_NOTE; return n; };
+            swipe({ px(0), y }, { px(15), y });            /* from an empty step: all on */
+            const int on = count();
+            swipe({ px(3), y }, { px(15), y });            /* from a set step: 3..15 off */
+            const int left = count();
+            const auto v0 = proc.current().t[T].s[0].vel;
+            swipe({ px(0), y }, { px(0), y - 60.0f });     /* up: only step 0, its velocity (it stays on) */
+            const int after = count();
+            const bool ok = on == 16 && left == 3 && after == 3 && proc.current().t[T].s[0].vel != v0;
+            std::printf("step painting: %s (all on %d, after the off swipe %d, after the velocity drag %d)\n", ok ? "passed" : "FAILED", on, left, after);
+            fails += ok ? 0 : 1;
+        }
         {   /* FILL from the panel: CHANCE past 100 % gives FILL and !FILL; FILL EDIT sets fill steps with a click */
             auto &pnl = pe->getPanel();
             auto condAt = [&](int st) { for (const auto &tr : proc.current().t) if (tr.s[st].type == hz::TRIG_NOTE) return (int)tr.s[st].cond; return -1; };
