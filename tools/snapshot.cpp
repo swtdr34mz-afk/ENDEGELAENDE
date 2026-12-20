@@ -358,6 +358,13 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        if (const char *sp = std::getenv("SOUNDSHOT")) {   /* SOUNDSHOT=file.png: the SOUND view of the CH track with a sample on it */
+            proc.selTrack.store(4);
+            proc.setValue(hz::pidx(4, hz::TP_S_SMP), hz::choiceValue(3, hz::NSLOT));
+            hzui::Edit ed(proc);
+            ed.setBounds(0, 0, hzui::Panel::W, hzui::Panel::H);
+            juce::PNGImageFormat().writeImageToStream(ed.createComponentSnapshot(ed.getLocalBounds()), *juce::File(sp).createOutputStream());
+        }
         {   /* SEQ: a click on a step and a sideways swipe paints the row on or off; up/down stays velocity */
             hzui::Studio st(proc);
             st.setSize(1400, 1100);
