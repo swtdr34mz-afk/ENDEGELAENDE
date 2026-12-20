@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Manual: dragging a pattern into the DAW as MIDI is explained now. <!-- no-announce -->
 
 ## 1.6
 - A desk lamp lights the panel: a warm pool and a soft sheen near it, every knob's and key's shadow falling away from it - longer the further away.
