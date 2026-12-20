@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.8
 - SEQ: click a step and swipe sideways to paint the row - on, or off when the first step was set. A whole hat row is gone in one move; up and down is still velocity.
 
 ## 1.7
