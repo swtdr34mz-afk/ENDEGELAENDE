@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.7
 - Manual: dragging a pattern into the DAW as MIDI is explained now. <!-- no-announce -->
 
 ## 1.6
