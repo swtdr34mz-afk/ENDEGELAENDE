@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.9
 - Fixed: amp DECAY did nothing while HOLD sat at its default - turned down, it now shortens the whole sound, a loaded sample included.
 - With a sample on a track, the panel's DECAY knob shortens the sample too (it is the amp decay then).
 - SOUND: a knob that does nothing right now is dark and says what it waits for (ENV 0, DEPTH 0, EMPTY, DEC OFF ...).
