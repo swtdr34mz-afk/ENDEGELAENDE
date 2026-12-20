@@ -62,7 +62,7 @@ juce::uint32 seedOf(int a, int b) { return (juce::uint32)(a * 7919 + b * 104729 
 /* what the ten knobs of a track column do: the machine's own knobs for A, B, C, PITCH and DECAY (where it has them) */
 enum Slot { K_A, K_PITCH, K_B, K_DECAY, K_C, K_LFO, K_FX1, K_FX2, K_PAN, K_VOL, NSLOTK };
 const char *const SLOT_LABEL[NSLOTK] = {"A", "Pitch", "B", "Decay", "C", "LFO", "FX1", "FX2", "Pan", "Volume"};
-int slotParam(int t, int machine, int s)
+int slotParam(int t, int machine, int s, bool sample = false)
 {
     const auto kn = [&](int k) { return juce::String(MACH_KNOB[machine][k]); };
     int pitch = -1, dec = -1;
@@ -72,7 +72,8 @@ int slotParam(int t, int machine, int s)
     }
     switch (s) {
     case K_PITCH: return pidx(t, pitch >= 0 ? TP_SRC0 + pitch : TP_S_TUN);
-    case K_DECAY: return pidx(t, dec >= 0 ? TP_SRC0 + dec : TP_A_DEC);
+    /* (with a sample on the track DECAY is the amp's: it shortens the sample and the machine together) */
+    case K_DECAY: return pidx(t, dec >= 0 && !sample ? TP_SRC0 + dec : TP_A_DEC);
     case K_LFO: return pidx(t, TP_L_DEP);
     case K_FX1: return pidx(t, TP_A_DEL);
     case K_FX2: return pidx(t, TP_A_REV);
@@ -880,7 +881,7 @@ void Panel::build()
             auto *k = add<Knob>(*this, x, L::ROW[r], L::KD, false, true, seedOf(t, s + 1));
             k->track = t;
             k->slotK = s;
-            k->rebind(slotParam(t, proc.machineOf(t), s));
+            k->rebind(slotParam(t, proc.machineOf(t), s, hasSample(t)));
             knobs.push_back(k);
         }
     }
@@ -1003,7 +1004,7 @@ void Panel::randomXY(int t)
 {   /* X or Y held + MODEL: a random state for the track's ten knobs */
     juce::Random r;
     for (int k = 0; k < NSLOTK; ++k) {
-        const int p = slotParam(t, proc.machineOf(t), k);
+        const int p = slotParam(t, proc.machineOf(t), k, hasSample(t));
         const int tp = params()[(size_t)p].tp;
         if (tp < NLOCKABLE) proc.xoy[xyRec][t][tp] = (k == K_VOL) ? 0.5f + 0.5f * r.nextFloat() : r.nextFloat();
     }
@@ -1313,9 +1314,9 @@ void Panel::poll()
     cur = proc.current();
     /* the knobs follow their track's machine (A, B, C, PITCH and DECAY are its own knobs) */
     for (auto *k : knobs)
-        if (k->track >= 0) k->rebind(slotParam(k->track, proc.machineOf(k->track), k->slotK));
+        if (k->track >= 0) k->rebind(slotParam(k->track, proc.machineOf(k->track), k->slotK, hasSample(k->track)));
     /* MIDI CC 16-23 turn the selected track's first eight knobs */
-    for (int i = 0; i < 8; ++i) proc.encParam[(size_t)i].store(slotParam(sel(), proc.machineOf(sel()), i));
+    for (int i = 0; i < 8; ++i) proc.encParam[(size_t)i].store(slotParam(sel(), proc.machineOf(sel()), i, hasSample(sel())));
     /* the OLEDs */
     for (int t = 0; t < NTR; ++t) {
         auto *o = oleds[(size_t)t];

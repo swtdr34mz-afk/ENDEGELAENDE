@@ -264,6 +264,24 @@ Edit::Where Edit::at(juce::Point<float> q) const
     return {};
 }
 
+/* a knob that does nothing right now because another one is at its rest: dimmed, and it says which */
+static juce::String idleWhy(HzProcessor &proc, int t, int tp)
+{
+    const auto v = [&](int q) { return proc.value(pidx(t, q)); };
+    const auto zero = [](float x) { return std::fabs(x - 0.5f) < 0.01f; };
+    if (tp >= TP_F_ATK && tp <= TP_F_REL && zero(v(TP_F_ENV))) return "ENV 0";
+    if (tp == TP_F_RES && v(TP_F_FRQ) >= 0.99f && choiceIndex(v(TP_F_TYP), NFILT) == 0) return "FREQ OPEN";
+    if (tp == TP_A_HLD && v(TP_A_DEC) >= 0.995f) return "DEC OFF";
+    if (tp >= TP_S_TUN && tp <= TP_S_LEV && tp != TP_S_SMP && choiceIndex(v(TP_S_SMP), NSLOT) == 0) return "NO SAMPLE";
+    if (tp >= TP_X_TUN && tp <= TP_X_LEV && choiceIndex(v(TP_X_SMP), NSLOT) == 0) return "EMPTY";
+    if (tp == TP_X_SLI && choiceIndex(v(TP_X_SLC), 7) == 0) return "OFF";
+    if (tp >= TP_L_SPD && tp <= TP_L_DEP && tp != TP_L_DEP && tp != TP_L_DST && (zero(v(TP_L_DEP)) || choiceIndex(v(TP_L_DST), NLFODST + 1) == 0))
+        return zero(v(TP_L_DEP)) ? "DEPTH 0" : "NO DEST";
+    if (tp >= TP_M_SPD && tp <= TP_M_TRK && tp != TP_M_DEP && tp != TP_M_DST && (zero(v(TP_M_DEP)) || choiceIndex(v(TP_M_DST), NLFO2DST + 1) == 0))
+        return zero(v(TP_M_DEP)) ? "DEPTH 0" : "NO DEST";
+    return {};
+}
+
 void Edit::paint(juce::Graphics &g)
 {
     /* the glass: dark, a little lighter in the middle, a faint diagonal sheen */
@@ -358,12 +376,13 @@ void Edit::paint(juce::Graphics &g)
             const float rad = juce::jmin(21.0f, r.getWidth() * 0.27f);
             const juce::Point<float> c(r.getCentreX(), r.getY() + 24.0f + rad);
             const float a0 = juce::MathConstants<float>::pi * 1.25f, a1 = juce::MathConstants<float>::pi * 2.75f;
-            const auto kc = locked ? YEL : col;
+            const juce::String why = gr.global ? juce::String() : idleWhy(proc, t, d.tp);
+            const auto kc = locked ? YEL : (why.isNotEmpty() ? col.interpolatedWith(juce::Colour(0xff17191c), 0.62f) : col);
             dotText(g, none ? juce::String("-") : name, r.withHeight(14.0f).reduced(2.0f, 0.0f), 10.0f, kc, juce::Justification::centred, !none);
             if (none) { segKnob(g, juce::Rectangle<float>(rad * 2.0f + 14.0f, rad * 2.0f + 14.0f).withCentre(c), 0.0f, a0, a1, false, col, true); continue; }
             const bool bip = d.kind == K_BI || d.kind == K_PAN || d.kind == K_TUNE || d.kind == K_FINE;
             segKnob(g, juce::Rectangle<float>(rad * 2.0f + 14.0f, rad * 2.0f + 14.0f).withCentre(c), v, a0, a1, bip, over ? kc.brighter(0.35f) : kc);
-            dotText(g, juce::String(paramText(pi, v, gr.global ? -1 : proc.machineOf(t))).toUpperCase(),
+            dotText(g, why.isNotEmpty() ? why : juce::String(paramText(pi, v, gr.global ? -1 : proc.machineOf(t))).toUpperCase(),
                     juce::Rectangle<float>(r.getX() + 2.0f, c.y + rad + 11.0f, r.getWidth() - 4.0f, 12.0f), 9.5f, kc);
         }
     }

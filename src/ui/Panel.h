@@ -64,6 +64,7 @@ public:
     std::vector<float> clipSound;
     int clipMachine = -1;
     int sel() const { return proc.selTrack.load(); }
+    bool hasSample(int t) const { return hz::choiceIndex(proc.value(hz::pidx(t, hz::TP_S_SMP)), hz::NSLOT) > 0; }
     void select(int t);
     void message(int track, const juce::String &a, const juce::String &b = {});
     void clearMessages();

@@ -698,6 +698,19 @@ int main()
         /* 1.5: every machine on every track */
         for (int t = 0; t < NTR; ++t) CHECK((int)machinesFor(t).size() == NMACH, "track %d has %d of %d machines", t, (int)machinesFor(t).size(), NMACH);
     }
+    {   /* AMP DECAY works with HOLD at its default (its end): turned down, the sound gets shorter; on a sample too */
+        auto tail = [&](float dec) {
+            auto e = std::make_unique<Engine>(); e->prepare(SR);
+            e->setMachine(T_CH, M_OH_CLASSIC);
+            e->setParam(pidx(T_CH, TP_S_SMP), choiceValue(3, NSLOT));
+            e->setParam(pidx(T_CH, TP_A_DEC), dec);
+            e->hit(T_CH, 1.0f, 0, 0.1f);
+            Out o = run(*e, SR, 1.2f);
+            return rms(o, SR, 0.4f, 1.2f);
+        };
+        const float open = tail(1.0f), shortT = tail(0.3f);
+        CHECK(open > 1.0e-4f && shortT < open * 0.05f, "amp decay does nothing with hold at its end: tail %.5f vs %.5f", shortT, open);
+    }
     {   /* ANALOG SUMMING: small signals pass, loud ones get round, nothing breaks; every global sits where its enum says */
         for (float amt : {0.0f, 0.55f, 1.0f}) {
             auto e = std::make_unique<Engine>(); e->prepare(SR);

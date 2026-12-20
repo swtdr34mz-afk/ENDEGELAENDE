@@ -43,7 +43,7 @@ MAN = [
  ('R', "SETTINGS", "A click: split voices (the hats don't choke), quantised live recording, metronome, separate outputs, MIDI channel per track, FREE RUN (the tracks keep counting across DAW loops and restarts)."),
  ('R', "SWING / TEMPO", "The groove and the tempo (while the DAW plays, its tempo leads)."),
  ('H', "Sound and sequence views", ""),
- ('R', "SOUND", "SOUND in the top bar: one track's whole sound on one screen - the machine, the sample layer, the filter and its envelope, the amp, two LFOs and the effects."),
+ ('R', "SOUND", "SOUND in the top bar: one track's whole sound on one screen - the machine, the sample layer, the filter and its envelope, the amp, two LFOs and the effects. A dark knob waits for another one and says which: the filter envelope for ENV, the LFO for DEPTH, the second sample for a sample. Amp DECAY works on its own: turn it down and the whole sound gets shorter, sample included. With a sample on a track, the panel's DECAY knob is that amp decay."),
  ('R', "SEQ", "SEQ in the top bar: all eight tracks at once with velocities, conditions, micro timing, the pattern banks, the groove, kit morph and mutate."),
  ('R', "SAMPLES", "Drop a WAV on a track's column: on the SAMPLE track it plays alone, on the others it lies under the machine. Your own sounds only - no factory library."),
  ('H', "DAW", ""),

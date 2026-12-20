@@ -358,6 +358,13 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        if (const char *sp = std::getenv("SOUNDSHOT")) {   /* SOUNDSHOT=file.png: the SOUND view of the CH track with a sample on it */
+            proc.selTrack.store(4);
+            proc.setValue(hz::pidx(4, hz::TP_S_SMP), hz::choiceValue(3, hz::NSLOT));
+            hzui::Edit ed(proc);
+            ed.setBounds(0, 0, hzui::Panel::W, hzui::Panel::H);
+            juce::PNGImageFormat().writeImageToStream(ed.createComponentSnapshot(ed.getLocalBounds()), *juce::File(sp).createOutputStream());
+        }
         {   /* FILL from the panel: CHANCE past 100 % gives FILL and !FILL; FILL EDIT sets fill steps with a click */
             auto &pnl = pe->getPanel();
             auto condAt = [&](int st) { for (const auto &tr : proc.current().t) if (tr.s[st].type == hz::TRIG_NOTE) return (int)tr.s[st].cond; return -1; };
