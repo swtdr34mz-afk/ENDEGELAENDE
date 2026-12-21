@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.0
 - SEQ: a STEP panel - the step you set shows at the bottom right with its condition, velocity, length; click COND for a list of all conditions. With SEL it sets many steps at once.
 - A step switched off keeps its locks and condition (a faint ring shows them); switch it on again and they are back. CLEAR still wipes.
 - The tempo is always in sight: in SEQ next to GROOVE (drag it, double click for 120) and printed under the TEMPO knob on the panel.
