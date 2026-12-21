@@ -115,6 +115,23 @@ void print(juce::Graphics &g, const juce::String &s, float cx, float cy, float s
     g.drawText(s, r, juce::Justification::centred, false);
 }
 
+/* "Tempo 120": the printed label under the TEMPO knob carries the tempo that runs (its own, or the host's) */
+struct TempoPrint : juce::Component
+{
+    explicit TempoPrint(HzProcessor &p) : proc(p) { setInterceptsMouseClicks(false, false); }
+    void paint(juce::Graphics &g) override
+    {
+        print(g, "Tempo " + juce::String(shown, 1), getWidth() * 0.5f, getHeight() * 0.5f, 13.0f, PRINT, (float)getWidth());
+    }
+    void poll()
+    {
+        const float b = std::round(proc.bpmNow.load() * 10.0f) / 10.0f;
+        if (b != shown) { shown = b; repaint(); }
+    }
+    HzProcessor &proc;
+    float shown = -1.0f;
+};
+
 /* the OLED's pictures: the machine's instrument, drawn in thin white lines like the original's icons */
 enum Icon { I_KICK, I_SNARE, I_TOM, I_CLAP, I_RIM, I_HAT, I_CYM, I_BELL, I_SYNTH, I_CHIP, I_FM, I_NOISE, I_CLICK, I_WAVE };
 int iconFor(int m)
@@ -933,6 +950,12 @@ void Panel::build()
     dark(13, L::BX[13])->rebind(gidx(G_SWING));
     dark(14, L::BX[14])->rebind(gidx(G_TEMPO));
     {
+        auto tp = std::make_unique<TempoPrint>(proc);
+        tp->setBounds((int)(L::BX[14] - 60.0f), (int)(L::BY + 35.0f - 13.0f), 120, 26);
+        addAndMakeVisible(*tp);
+        tempoPrint = std::move(tp);
+    }
+    {
         auto *k = dark(15, L::BX_PAGE);
         k->onClick = [this] { single = !single; message(sel(), single ? "1 X 64" : "4 X 16", single ? TR_SHORT[sel()] : juce::String("TRACKS ") + juce::String(group * 4 + 1) + "-" + juce::String(group * 4 + 4)); };
         k->getVal = [this] { return (float)page / 3.0f; };
@@ -1059,7 +1082,7 @@ void Panel::gridClick(int row, int col, const juce::ModifierKeys &m, bool hold)
     }
     proc.editCurrent([&](Pattern &p) {
         Step &st = p.t[t].s[s];
-        if (st.type == TRIG_NOTE) st.clear();
+        if (st.type == TRIG_NOTE) st.type = TRIG_NONE;   /* off: its locks and condition wait for it (CLEAR wipes them) */
         else st.type = TRIG_NOTE;
         if (!single && p.t[t].length < s + 1 && s >= 16) p.t[t].length = (uint8_t)juce::jmin(NSTEP, ((s / 16) + 1) * 16);   /* a step past the end: the track grows to its page */
     });
@@ -1310,6 +1333,7 @@ bool Panel::keyPressed(const juce::KeyPress &k)
 /* ---------------------------------------------------------------------------------------- the clock */
 void Panel::poll()
 {
+    if (tempoPrint) static_cast<TempoPrint *>(tempoPrint.get())->poll();
     const auto now = juce::Time::getMillisecondCounter();
     cur = proc.current();
     /* the knobs follow their track's machine (A, B, C, PITCH and DECAY are its own knobs) */
@@ -1383,7 +1407,7 @@ juce::Image Panel::makeBackground(float sc)
         }
     }
     static const char *const BL[15] = {"X", "Y", "", "Fill", "FX1", "FX2", "Equalizer", "Compressor", "Settings", "Master Volume",
-                                       "Chance", "Repeat", "Micromove", "Swing", "Tempo"};
+                                       "Chance", "Repeat", "Micromove", "Swing", ""};   /* (Tempo: printed live, with its BPM) */
     for (int i = 0; i < 15; ++i) if (i != 2) print(g, BL[i], L::BX[i], L::BY + 35.0f, 13.0f, PRINT, 120.0f);
     print(g, "Page", L::BX_PAGE, L::BY + 35.0f, 13.0f);
     /* the fader's scale as on the photo: X, four ticks, the long middle one, four ticks, Y - under the slot */

@@ -89,6 +89,7 @@ private:
     std::vector<Knob *> knobs;
     std::vector<Model *> models;
     std::vector<Oled *> oleds;
+    std::unique_ptr<juce::Component> tempoPrint;   /* "Tempo 120" under the TEMPO knob */
     std::vector<GridKey *> grid;
     std::vector<Key *> keys;
     Meter *meter = nullptr;
