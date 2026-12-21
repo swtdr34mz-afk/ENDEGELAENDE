@@ -281,6 +281,9 @@ int main(int argc, char **argv)
             int n = 0, named = 0;
             for (auto *c : pn.getChildren()) {
                 if (dynamic_cast<szoom::Tab *>(c) != nullptr) continue;   /* (the zoom's tabs: the print under them names them) */
+                bool self = false, kids = false;
+                c->getInterceptsMouseClicks(self, kids);
+                if (!self && !kids) continue;   /* (print that only shows something, like the live tempo: nothing to point at) */
                 juce::String lbl;
                 auto *pr = hzui::Panel::tipParam(*c, lbl);
                 ++n;
@@ -358,6 +361,20 @@ int main(int argc, char **argv)
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
         }
+        if (const char *sq = std::getenv("SEQSHOT")) {   /* SEQSHOT=file.png: the SEQ view */
+            hzui::Studio st(proc);
+            st.setBounds(0, 0, hzui::Panel::W, hzui::Panel::H);
+            proc.editCurrent([&](hz::Pattern &p) { auto &x = p.t[1].s[2]; x.clear(); x.cond = hz::C_AB; x.condA = 1; x.condB = 4; });
+            {   /* a click on SD step 3: it goes on, the STEP panel shows it */
+                auto src = juce::Desktop::getInstance().getMainMouseSource();
+                const juce::Point<float> q(166.0f + 2 * 50.0f + 25.0f, 70.0f + 1 * 90.0f + 45.0f);
+                const auto t0 = juce::Time::getCurrentTime();
+                juce::MouseEvent ev(src, q, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), 0, 0, 0, 0, 0, &st, &st, t0, q, t0, 1, false);
+                st.mouseDown(ev); st.mouseUp(ev);
+            }
+            juce::File(sq).deleteFile();
+            juce::PNGImageFormat().writeImageToStream(st.createComponentSnapshot(st.getLocalBounds()), *juce::File(sq).createOutputStream());
+        }
         if (const char *sp = std::getenv("SOUNDSHOT")) {   /* SOUNDSHOT=file.png: the SOUND view of the CH track with a sample on it */
             proc.selTrack.store(4);
             proc.setValue(hz::pidx(4, hz::TP_S_SMP), hz::choiceValue(3, hz::NSLOT));
@@ -389,6 +406,16 @@ int main(int argc, char **argv)
             swipe({ px(0), y }, { px(0), y - 60.0f });     /* up: only step 0, its velocity (it stays on) */
             const int after = count();
             const bool ok = on == 16 && left == 3 && after == 3 && proc.current().t[T].s[0].vel != v0;
+            {   /* a click turns a step off without losing its condition and locks; the next click brings them back */
+                proc.editCurrent([&](hz::Pattern &p) { auto &x = p.t[T].s[10]; x.clear(); x.type = hz::TRIG_NOTE; x.cond = hz::C_AB; x.condA = 1; x.condB = 4; x.setLock(hz::TP_F_FRQ, 0.3f); });
+                swipe({ px(10), y }, { px(10), y });
+                const auto off = proc.current().t[T].s[10];
+                swipe({ px(10), y }, { px(10), y });
+                const auto on = proc.current().t[T].s[10];
+                const bool keep = off.type == hz::TRIG_NONE && off.cond == hz::C_AB && on.type == hz::TRIG_NOTE && on.cond == hz::C_AB && on.hasLock(hz::TP_F_FRQ);
+                std::printf("step off keeps its locks: %s\n", keep ? "passed" : "FAILED");
+                fails += keep ? 0 : 1;
+            }
             std::printf("step painting: %s (all on %d, after the off swipe %d, after the velocity drag %d)\n", ok ? "passed" : "FAILED", on, left, after);
             fails += ok ? 0 : 1;
         }
