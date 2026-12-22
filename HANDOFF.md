@@ -1,5 +1,9 @@
 # HANDOFF - ENDEGELÄNDE (in the spirit of the Polyend Drums)
 
+## Stand (22.12.2026)
+- Sequencer-Uhr neu (`processBlock`, "THE CLOCK"): Blöcke schließen nahtlos an, DAW-Sprünge/Loops werden erkannt, Pattern-Wechsel mitten im Block (`cutAt`). `Transport::end`, `Engine::rebase`.
+- Prüfung: `HZ_SEQTEST=1 ...Shot x.png` (132 Läufe: fünf Uhren, Puffer, Tempi, Kette, DAW-Loop), läuft auch im normalen Snapshot mit.
+
 ## Stand (19.12.2026, abends)
 - Released: 1.0 (erste Version), 1.1 (Polyrhythmus-Fix: die Engine bekam die Position ab jedem Pattern-Durchlauf, alle Spuren sprangen auf 1; jetzt ab Play-Start bzw. Pattern-Wechsel, DAW-Sprünge setzen neu an). 1.2 = PR #3 (FILL vom Panel: CHANCE über 100 % -> FILL/!FILL, kurzer Klick auf FILL = FILL EDIT, Fill-Steps gold; FREE RUN in SETTINGS).
 - Homepage-Karte + Manual-Seite (Homepage PR #223), Icon-Farbe (swtd-common PR #83) erledigt.
