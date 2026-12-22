@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.2
 - Fix: SEQ, Sample the input, Length: sets the length (it changed the track's speed). <!-- no-announce -->
 - Fix: PLAY twice quickly really silences every tail. <!-- no-announce -->
 - Fix: in SOUND, a right click on a knob opens the DAW's menu (MIDI learn) instead of moving it, and a drag writes one clean automation move. <!-- no-announce -->
