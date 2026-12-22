@@ -252,6 +252,8 @@ private:
     int poolVersionEngine = 0;
     std::vector<float> kit;
     double internalPpq = 0.0, patStartPpq = 0.0;
+    double clkNow = 0.0;        /* the clock while the DAW plays: where the last block ended */
+    bool clkRun = false;
     double seqAnchorPpq = 0.0, lastHostPpq = -1.0e9, lastEnginePpq = 0.0;   /* where the tracks count from: the start of play or of a new pattern (not each pass: lanes of other lengths run on) */
     double nextDecidedAt = -1.0;
     std::vector<float> resBuf;                 /* (sized in prepareToPlay: 60 s) */

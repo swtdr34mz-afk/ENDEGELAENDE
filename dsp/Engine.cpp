@@ -291,6 +291,19 @@ bool Engine::condTrue(int track, const Step &s, long k)
     return r;
 }
 
+/* the same steps under their new numbers, so a pass is counted once and a retrig or a late trig goes on over the seam */
+void Engine::rebase(double beats)
+{
+    for (int t = 0; t < NTR; ++t) {
+        const double stepLen = 0.25 / SPEED_VALUES[std::min<int>(pat.t[t].speed, 6)];
+        const long d = std::lround(beats / stepLen);
+        rtK[t] -= d; lastK[t] -= d; startK[t] -= d;
+        long lk[4]; float lv[4];
+        for (int j = 0; j < 4; ++j) { lk[j] = lmK[t][j]; lv[j] = lmV[t][j]; }
+        for (int j = 0; j < 4; ++j) { const long k = lk[j] - d; const int sl = (int)(((k % 4) + 4) % 4); lmK[t][sl] = k; lmV[t][sl] = lv[j]; }
+    }
+}
+
 void Engine::schedule(int n, const Transport &tr)
 {
     evs.clear();
@@ -299,8 +312,8 @@ void Engine::schedule(int n, const Transport &tr)
         for (auto &s : stepNow) s.store(-1);
         return;
     }
-    const double bps = tr.bpm / 60.0 / sr;   /* beats per sample */
-    const double p0 = tr.ppq, p1 = tr.ppq + bps * n;
+    const double p0 = tr.ppq, p1 = tr.end;
+    const double bps = std::max(1.0e-12, (p1 - p0) / n);   /* beats per sample */
     const float swing = 0.5f + gp(G_SWING) * 0.3f;
     for (int t = 0; t < NTR; ++t) {
         const TrackSeq &ts = pat.t[t];
@@ -329,7 +342,7 @@ void Engine::schedule(int n, const Transport &tr)
             if (lm < 0.0f && !wasPlaying && k == startK[t] && tm < p0) tm = p0;   /* (the very first trig pulled early: it plays at the start) */
             if ((k & 1) && s.swing) tm += (swing - 0.5) * 2.0 * stepLen;
             if (tm >= p0 && tm < p1) {
-                evs.push_back({(int)((tm - p0) / bps), t, i, k, 1.0f, false});
+                evs.push_back({std::min(n - 1, (int)((tm - p0) / bps)), t, i, k, 1.0f, false});
             }
             if (s.type == TRIG_NOTE && s.retrig) {
                 const double every = 4.0 / RTR_RATES[std::min<int>(s.rtrRate, 16)];
@@ -339,7 +352,7 @@ void Engine::schedule(int n, const Transport &tr)
                     if (tj >= p1) break;
                     if (tj < p0) continue;
                     const float curve = 1.0f + (float)s.rtrVel / 127.0f * (float)(j * every / span);
-                    evs.push_back({(int)((tj - p0) / bps), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
+                    evs.push_back({std::min(n - 1, (int)((tj - p0) / bps)), t, i, k, std::max(0.05f, std::min(2.0f, curve)), true});
                 }
             }
         }
@@ -828,16 +841,18 @@ void Engine::panic()
 void Engine::process(float *L, float *R, int n, const Transport &tr, float *const *vout)
 {
     if (panicReq.exchange(false)) panic();
+    if (n <= 0) return;
+    const double endPpq = std::isnan(tr.end) ? tr.ppq + n * tr.bpm / 60.0 / sr : tr.end, bps = (endPpq - tr.ppq) / n;
+    auto beatAt = [&](int i) { return i >= n ? endPpq : tr.ppq + (double)i * bps; };   /* (every seam has one value) */
     for (int off = 0; off < n;) {
         const int m = std::min(MAXBLOCK, n - off);
         Transport t2 = tr;
-        t2.ppq = tr.ppq + (double)off * tr.bpm / 60.0 / sr;
+        t2.ppq = beatAt(off); t2.end = beatAt(off + m);
         lastBpm = tr.bpm > 0 ? tr.bpm : 120.0;
         schedule(m, t2);
         /* nothing plays and the effects have rung out: no work at all (only the LFOs' clocks keep going) */
         bool any = !evs.empty();
         const bool clk = tr.playing && gp(G_CLICK) > 0.5f;
-        const double bps = tr.bpm / 60.0 / sr;
         any = any || clk || clkEnv > 1.0e-4f;
         for (const auto &v : voice) any = any || v.active || v.tailFade > 0.0f;
         if (!any && idleSamples > (long)(sr * 12.0f)) {
@@ -922,7 +937,7 @@ void Engine::process(float *L, float *R, int n, const Transport &tr, float *cons
             const float vol = 0.35f * gp(G_CLKVOL), dec = std::exp(-1.0f / (0.014f * sr));
             for (int i = 0; i < m; ++i) {
                 if (clk) {
-                    const double q0 = t2.ppq + (double)i * bps, q1 = q0 + bps;
+                    const double q0 = beatAt(off + i), q1 = beatAt(off + i + 1);
                     const double bt = std::ceil(q0);
                     if (bt < q1) {
                         const long beat = (long)bt;
@@ -1000,6 +1015,7 @@ void Engine::fxBlock(float *L, float *R, int n, double bpm)
         dlyTime += 0.0005f * (target - dlyTime);
         float rp = (float)dlyW - dlyTime;
         while (rp < 0.0f) rp += (float)N;
+        if (rp >= (float)N) rp = 0.0f;   /* (a hair below 0 rounds up to N) */
         const int r0 = (int)rp;
         const float fr = rp - (float)r0;
         const int r1 = (r0 + 1) % N;

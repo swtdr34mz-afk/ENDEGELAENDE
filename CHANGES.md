@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size; with a DAW loop, step 1 could play twice. Every step now plays exactly once. <!-- no-announce -->
+- Fixed: in a chain, a song or a queued change, the next pattern started up to one buffer late and the old one played its first step once more. Patterns now change exactly on the beat. <!-- no-announce -->
+- Fixed: a rare random click (or a crash) from the delay. <!-- no-announce -->
 
 ## 2.0
 - SEQ: a STEP panel - the step you set shows at the bottom right with its condition, velocity, length; click COND for a list of all conditions. With SEL it sets many steps at once.
