@@ -504,8 +504,16 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     }
     case H_GROOVE: grooveMenu(); break;
     case H_TEMPO:
+        if (e.mods.isPopupMenu()) {   /* the host's menu (MIDI learn) */
+            drag = {};
+            if (auto *ed = findParentComponentOfClass<juce::AudioProcessorEditor>())
+                if (auto *ctx = ed->getHostContext())
+                    if (auto menu = ctx->getContextMenuForParameter(proc.param(gidx(G_TEMPO)))) menu->showNativeMenu(ed->getMouseXYRelative());
+            break;
+        }
         dragStart = e.position.y;
         dragVal = proc.value(gidx(G_TEMPO));
+        grip.take(proc.param(gidx(G_TEMPO)));
         if (e.getNumberOfClicks() > 1) { proc.setValue(gidx(G_TEMPO), (120.0f - 30.0f) / 270.0f); proc.ownTempo.store(true); }
         break;
     case H_NAME:
@@ -519,7 +527,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     case H_MORPH: proc.morph.store(juce::jlimit(0.0f, 1.0f, (e.position.x - MORPH.getX()) / MORPH.getWidth())); break;
     case H_LANE_NAME: laneK = (laneK + 1) % 7; break;
     case H_LANE: lanePaint(e.position, e.mods.isPopupMenu() || e.mods.isAltDown()); break;
-    case H_HIST: for (int i = 0; i <= drag.idx; ++i) proc.undo(); break;
+    case H_HIST: for (int i = 0; i < drag.idx && drag.idx < (int)proc.undoLabels.size() + i; ++i) proc.undo(); break;   /* (the one on top is now: nothing to do) */
     case H_PAD: {
         const auto r = padR(t);
         if (padaudition::on()) proc.hit(t, juce::jlimit(0.2f, 1.0f, 1.2f - (e.position.y - r.getY()) / r.getHeight()));
@@ -560,7 +568,10 @@ void Studio::mouseDown(const juce::MouseEvent &e)
             const int s = lockS;
             dragVal = proc.current().t[t].s[s].lockOr(tp, dragVal);
             if (e.getNumberOfClicks() > 1) { proc.editCurrent([&](Pattern &p) { p.t[t].s[s].clearLock(tp); }, "LOCK CLEARED"); drag = {}; }
-        } else if (e.getNumberOfClicks() > 1) proc.setValue(pi, hz::params()[(size_t)pi].def);
+        } else {
+            grip.take(proc.param(pi));
+            if (e.getNumberOfClicks() > 1) proc.setValue(pi, hz::params()[(size_t)pi].def);
+        }
         break;
     }
     case H_STEP: {
@@ -676,6 +687,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &e)
 {
+    grip.letGo();
     if (drag.what == H_TILE && tileDrop >= 0) {   /* a pattern dragged onto another: copied there */
         proc.copyPattern(bank * 16 + drag.idx, bank * 16 + tileDrop);
         tileDrop = -1;
@@ -838,14 +850,14 @@ void Studio::trackMenu(int t)
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [this, t](int r) {
         { juce::String ga, gb; if (genmenu::handle(proc, t, r, ga, gb)) { repaint(); return; } }
         if (midiMenuResult(proc, t, r)) { repaint(); return; }
-        if (r >= 100) { const int sp2 = r - 100; proc.editCurrent([&](Pattern &p) { p.t[t].speed = (uint8_t)sp2; }, juce::String(TR_SHORT[t]) + " SPEED"); }
+        if (r >= 800 && r <= 864) proc.sampleSteps.store(r - 800);
+        else if (r >= 100 && r < 107) { const int sp2 = r - 100; proc.editCurrent([&](Pattern &p) { p.t[t].speed = (uint8_t)sp2; }, juce::String(TR_SHORT[t]) + " SPEED"); }
         else if (r == 1) proc.editCurrent([&](Pattern &p) { p.t[t] = TrackSeq(); }, juce::String(TR_SHORT[t]) + " CLEARED");
         else if (r == 2) { clip = proc.current(); clipOk = true; clipTrack = t; }
         else if (r == 3 && clipOk) { const TrackSeq ts = clip.t[clipTrack]; proc.editCurrent([&](Pattern &p) { p.t[t] = ts; }, juce::String(TR_SHORT[t]) + " PASTED"); }
         else if (r == 4 || r == 5) proc.mutateTrack(t, r == 5 ? 1.0f : 0.5f);
         else if (r == 6) proc.armResample(t);
         else if (r == 7) proc.armResample(t, 1);
-        else if (r >= 800 && r <= 864) proc.sampleSteps.store(r - 800);
         repaint();
     });
 }

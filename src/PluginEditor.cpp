@@ -79,7 +79,8 @@ void Bar::paint(juce::Graphics &g)
     g.setColour(YELLOW);
     g.setFont(font(15.0f, true));
     g.drawText("PRESET", juce::Rectangle<float>(660, 0, 80, (float)H), juce::Justification::centredLeft);
-    g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
+    if (auto *ed = getParentComponent(); ed == nullptr || ed->getWidth() >= 1000)   /* (a small window: the cup needs the room) */
+        g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
     g.drawFittedText(juce::String("right-click a step: lock it"), juce::Rectangle<float>(756, 0, 170, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
@@ -116,7 +117,7 @@ void Bar::presetMenu()
         for (int t = 0; t < hz::NTR; ++t) ck.addItem(10101 + t, juce::String(hz::TR_SHORT[t]) + " (it ducks the rest)", true, proc.cmpKey.load() == t);
         m.addSubMenu("Compressor listens to", ck);
     }
-    m.addItem(10004, "Multi map (MIDI channel 1-12 plays track 1-12 over the keyboard, C3 = its pitch)", true, proc.multiMap.load());
+    m.addItem(10004, "Multi map (MIDI channel 1-8 plays track 1-8 over the keyboard, C3 = its pitch)", true, proc.multiMap.load());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
                     [this](int r) {
                         if (r == 10000) {
@@ -248,7 +249,7 @@ HzEditor::HzEditor(HzProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p)
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, juce::String::fromUTF8("ENDEGEL\xc3\x84NDE"));
     addAndMakeVisible(help);
-    help.place(0.8745f, 0.023f, 0.014f);
+    help.place(0.8767f, 0.0212f, 0.014f);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
         swtd::Found f;
@@ -280,7 +281,7 @@ HzEditor::~HzEditor()
 void HzEditor::resized()
 {
     if (welcomeCard != nullptr) welcomeCard->setBounds(getLocalBounds());
-    help.place(0.8745f, 0.023f, 0.014f);
+    help.place(0.8767f, 0.0212f, 0.014f);
     float s = (float)getWidth() / (float)hzui::Panel::W;
     int barH = (int)std::lround(hzui::Bar::H * s);
     bar.setTransform(juce::AffineTransform::scale(s));

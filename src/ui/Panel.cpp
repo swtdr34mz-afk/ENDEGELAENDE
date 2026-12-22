@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Panel.h"
+#include "../PadAudition.h"
 #include "GenMenu.h"
 #include "Poly.h"
 #include "DotFont.h"
@@ -265,7 +266,8 @@ struct Panel::Knob : juce::Component
     std::function<void(int)> onStep;                  /* an endless knob: whole steps (CHANCE, REPEAT, MICROMOVE) */
     std::function<void()> onPress, onRelease;         /* a knob that is a key (FILL: held, SETTINGS: a click) */
     std::function<void()> onClick;                    /* a push/turn knob pushed (PAGE: the grid's view) */
-    float acc = 0.0f;
+    float acc = 0.0f, wheelStep = 0.04f;
+    bool astray = false;                              /* shows a lock or an X / Y value, not its own (poll brings it back) */
     Knob(Panel &pn, float cx, float cy, float dia, bool dk, bool dt, juce::uint32 sd) : panel(pn), d(dia), dark(dk), dot(dt), seed(sd)
     {
         const float m = poly::knobMargin(d);
@@ -301,7 +303,11 @@ struct Panel::Knob : juce::Component
     bool hitTest(int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom({(float)x, (float)y}) < d * 0.6f; }
     void showValue()
     {
-        if (param == nullptr || track < 0) return;
+        if (param == nullptr) return;
+        if (track < 0) {   /* the master row: on the selected track's OLED */
+            if (pidx != gidx(G_TEMPO)) panel.message(panel.sel(), juce::String(params()[(size_t)pidx].name).toUpperCase(), juce::String(paramText(pidx, value, -1)));
+            return;
+        }
         const int t = track;
         const int m = panel.proc.machineOf(t);
         const bool lock = !panel.held.empty();
@@ -317,6 +323,7 @@ struct Panel::Knob : juce::Component
         if (track >= 0 && def.tp < NLOCKABLE && panel.xyRec >= 0) {
             panel.proc.xoy[panel.xyRec][track][def.tp] = v;
             value = v;
+            astray = true;
             repaint();
             panel.message(track, juce::String(panel.xyRec == 0 ? "X " : "Y ") + paramName(pidx, panel.proc.machineOf(track)), juce::String(paramText(pidx, v, panel.proc.machineOf(track))));
             return;
@@ -334,7 +341,7 @@ struct Panel::Knob : juce::Component
                     any = true;
                 }
             }, "LOCK");
-            if (any) { value = v; repaint(); panel.message(t, "LOCK " + paramName(pidx, panel.proc.machineOf(t)), juce::String(paramText(pidx, v, panel.proc.machineOf(t)))); }
+            if (any) { value = v; astray = true; repaint(); panel.message(t, "LOCK " + paramName(pidx, panel.proc.machineOf(t)), juce::String(paramText(pidx, v, panel.proc.machineOf(t)))); }
             return;
         }
         if (!gesture) { swtd::gestureBegin(param); gesture = true; }
@@ -395,6 +402,12 @@ struct Panel::Knob : juce::Component
             panel.proc.editCurrent([&](Pattern &p) { for (auto &[ht, hs] : panel.held) if (ht == t) p.t[t].s[hs].clearLock(tp); }, "LOCK");
             return;
         }
+        if (track >= 0 && panel.xyRec >= 0 && params()[(size_t)pidx].tp < NLOCKABLE) {   /* X or Y: that state lets this knob go */
+            panel.proc.xoy[panel.xyRec][track][params()[(size_t)pidx].tp] = std::numeric_limits<float>::quiet_NaN();
+            panel.message(track, panel.xyRec == 0 ? "X STATE" : "Y STATE", "OFF");
+            astray = true;
+            return;
+        }
         swtd::gestureTouch(this, param);
         param->setValueNotifyingHost(param->getDefaultValue());
     }
@@ -404,9 +417,9 @@ struct Panel::Knob : juce::Component
         if (n == 0 || onPress) return;
         if (onStep) { onStep(n); value = std::fmod(value + 0.03f * (float)n + 10.0f, 1.0f); repaint(); return; }
         if (getVal) value = getVal();
-        if (onTurn) { set(value + (float)n * 0.04f); return; }
+        if (onTurn) { set(value + (float)n * wheelStep); return; }
         if (param == nullptr) return;
-        if (track >= 0 && !panel.held.empty()) { set(value + (float)n * 0.02f); return; }
+        if (track >= 0 && params()[(size_t)pidx].tp < NLOCKABLE && (!panel.held.empty() || panel.xyRec >= 0)) { set(value + (float)n * 0.02f); return; }
         swtd::gestureTouch(this, param);
         const float v = juce::jlimit(0.0f, 1.0f, value + (float)n * 0.02f);
         param->setValueNotifyingHost(v);
@@ -522,8 +535,9 @@ struct Panel::Oled : juce::Component
             juce::Graphics lg(lo);
             const bool msg = until > juce::Time::getMillisecondCounter();
             if (msg) {
-                dotText(lg, a.substring(0, 11), 0, 6.0f, 1.0f, ink, true, PW * 0.5f);
-                dotText(lg, b.substring(0, 5), 0, 22.0f, 2.0f, ink, true, PW * 0.5f);
+                dotText(lg, a.substring(0, 12), 0, 6.0f, 1.0f, ink, true, PW * 0.5f);
+                if (b.length() <= 6) dotText(lg, b, 0, 22.0f, 2.0f, ink, true, PW * 0.5f);   /* (big, or - a longer word - small, but whole) */
+                else dotText(lg, b.substring(0, 12), 0, 26.0f, 1.0f, ink, true, PW * 0.5f);
             } else {
                 const int m = panel.proc.machineOf(track);
                 lg.setColour(ink);
@@ -531,8 +545,9 @@ struct Panel::Oled : juce::Component
                 juce::String name = MACH_NAME[m];
                 if (m == M_DISABLE && panel.proc.value(pidx(track, TP_S_SMP)) > 0.0f) name = panel.proc.slotName(choiceIndex(panel.proc.value(pidx(track, TP_S_SMP)), NSLOT));
                 const bool an = analogTrack(track) && m != M_DISABLE;
-                name = name.substring(0, an ? 9 : 11);
-                const float wtxt = (float)name.length() * 6.0f + (an ? 8.0f : 0.0f);
+                if (an && name.length() > 10) name = name.removeCharacters("-");   /* (BD T-BRIDGE beside the A box) */
+                name = name.substring(0, an ? 10 : 11);
+                const float wtxt = (float)name.length() * 6.0f + (an ? 9.0f : 0.0f);
                 float x0 = std::floor(PW * 0.5f - wtxt * 0.5f);
                 const float ty = 44.0f;
                 if (an) { lg.setColour(ink); lg.fillRect(x0, ty - 1.0f, 7.0f, 9.0f); badgeX = (int)x0; badgeY = (int)ty; x0 += 9.0f; }
@@ -582,7 +597,7 @@ struct Panel::Oled : juce::Component
     {
         panel.select(track);
         if (e.mods.isPopupMenu()) { panel.trackMenu(track); return; }
-        panel.proc.hit(track, 0.85f);   /* the OLED: a click plays the track */
+        if (padaudition::on()) panel.proc.hit(track, 0.85f);   /* the OLED: a click plays the track (AUDITION off: it only selects) */
     }
     void mouseDoubleClick(const juce::MouseEvent &) override { panel.loadSampleFor(track); }
 };
@@ -957,8 +972,9 @@ void Panel::build()
     }
     {
         auto *k = dark(15, L::BX_PAGE);
-        k->onClick = [this] { single = !single; message(sel(), single ? "1 X 64" : "4 X 16", single ? TR_SHORT[sel()] : juce::String("TRACKS ") + juce::String(group * 4 + 1) + "-" + juce::String(group * 4 + 4)); };
+        k->onClick = [this] { single = !single; message(sel(), single ? "1 X 64" : "4 X 16", single ? TR_SHORT[sel()] : juce::String("TRACK ") + juce::String(group * 4 + 1) + "-" + juce::String(group * 4 + 4)); };
         k->getVal = [this] { return (float)page / 3.0f; };
+        k->wheelStep = 1.0f / 3.0f;   /* (the wheel: a page a notch) */
         k->onTurn = [this](float v) {
             const int pg = juce::jlimit(0, 3, (int)std::lround(v * 3.0f));
             if (pg != page) { page = pg; message(sel(), "PAGE", juce::String(pg * 16 + 1) + "-" + juce::String(pg * 16 + 16)); }
@@ -973,12 +989,12 @@ void Panel::build()
         k->bar = true;
         k->tip = juce::String("Track ") + juce::String(t + 1) + " " + TR_NAME[t];
         k->lit = [this, t] {   /* white: shown on the grid (the selected one brightest), red: muted */
-            if ((proc.mutes.load() >> t) & 1) return 0.95f;
+            if (silent(t)) return 0.95f;
             if (proc.flashUntil[t].load() > juce::Time::getMillisecondCounter()) return 1.0f;
             if (t == sel()) return 1.0f;
             return (!single && t / 4 == group) ? 0.7f : 0.0f;
         };
-        k->colour = [this, t] { return ((proc.mutes.load() >> t) & 1) ? LIGHT_RED : LIGHT_W; };
+        k->colour = [this, t] { return silent(t) ? LIGHT_RED : LIGHT_W; };
         k->onDown = [this, t](const juce::MouseEvent &e) { trackKey(t, e.mods); };
         keys.push_back(k);
     }
@@ -992,7 +1008,7 @@ void Panel::build()
         k->lit = [this, i] {
             switch (i) {
             case 0: return alt ? 1.0f : 0.0f;
-            case 2: return proc.songMode.load() ? 1.0f : 0.0f;
+            case 2: return proc.songMode.load() || proc.chain.size() > 1 ? 1.0f : 0.0f;
             case 3: return patMode ? 1.0f : 0.0f;
             case 5: return muteMode ? 1.0f : 0.0f;
             case 6: return proc.liveRec.load() ? 1.0f : 0.0f;
@@ -1098,7 +1114,7 @@ void Panel::trackKey(int t, const juce::ModifierKeys &m)
     }
     if (m.isPopupMenu()) { select(t); trackMenu(t); return; }
     select(t);
-    proc.hit(t, 0.85f);
+    if (padaudition::on()) proc.hit(t, 0.85f);
 }
 
 void Panel::funcKey(int k, const juce::ModifierKeys &m)
@@ -1126,13 +1142,15 @@ void Panel::funcKey(int k, const juce::ModifierKeys &m)
     case 5: muteMode = !muteMode; return;
     case 6: proc.liveRec.store(!proc.liveRec.load()); if (proc.liveRec.load() && !proc.playing()) proc.setInternalPlay(true); return;
     case 7: {
+        const auto now = juce::Time::getMillisecondCounter();
         if (proc.playing()) {
-            const auto now = juce::Time::getMillisecondCounter();
+            const bool again = now - lastStop < 450;   /* (the DAW runs: a stop can't stop it, but twice still kills the tails) */
             proc.setInternalPlay(false);
             proc.liveRec.store(false);
-            if (now - lastStop < 700) { proc.panic(); message(t, "ALL", "OFF"); }   /* twice: every tail silent at once */
-            lastStop = now;
-        } else proc.setInternalPlay(true);
+            if (again) { proc.panic(); message(t, "ALL", "OFF"); }
+            lastStop = again ? 0 : now;
+        } else if (now - lastStop < 450) { proc.panic(); message(t, "ALL", "OFF"); lastStop = 0; }   /* stopped twice quickly: every tail silent at once */
+        else proc.setInternalPlay(true);
         return;
     }
     default: break;
@@ -1185,13 +1203,19 @@ void Panel::trackMenu(int t)
     m.addItem(5, "Copy the track (steps and sound)");
     m.addItem(6, "Paste the steps and the sound here", clipMachine >= 0);
     m.addItem(7, "Paste only the sound here", clipMachine >= 0);
-    m.addItem(4, juce::String("Track length: ") + juce::String((int)proc.current().t[t].length) + " (Alt + Page)", false);
+    {
+        const int len = (int)proc.current().t[t].length;
+        juce::PopupMenu ln;
+        for (int n = 1; n <= NSTEP; ++n) ln.addItem(5000 + n, juce::String(n) + (n == 1 ? " step" : " steps"), true, n == len);
+        m.addSubMenu("Track length: " + juce::String(len), ln);
+    }
     m.addSeparator();
     genmenu::add(m, proc, t);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(oleds[(size_t)t]), [this, t, ml](int r) {
         juce::String ga, gb;
         if (genmenu::handle(proc, t, r, ga, gb)) { message(t, ga, gb); return; }
         if (r >= 100 && r < 1000) { proc.setMachine(t, ml[(size_t)(r - 100)]); message(t, "MODEL", MACH_NAME[ml[(size_t)(r - 100)]]); }
+        else if (r > 5000 && r <= 5000 + NSTEP) { proc.editCurrent([&](Pattern &p) { p.t[t].length = (uint8_t)(r - 5000); }, "LENGTH"); message(t, "LENGTH", juce::String(r - 5000)); }
         else if (r == 1) loadSampleFor(t);
         else if (r == 2) proc.setValue(pidx(t, TP_S_SMP), 0.0f);
         else if (r == 3) proc.editCurrent([&](Pattern &p) { for (auto &st : p.t[t].s) st.clear(); }, "CLEAR");
@@ -1225,9 +1249,10 @@ void Panel::kitMenu()
 void Panel::songMenu()
 {
     juce::PopupMenu m;
-    m.addItem(1, "Song mode", true, proc.songMode.load());
-    m.addItem(2, "Chain: the patterns 1-4", true, false);
-    m.addItem(3, "No chain");
+    if (proc.songRows.load() > 0 || proc.songMode.load()) m.addItem(1, "Song mode", true, proc.songMode.load());   /* (a project that has a song) */
+    m.addItem(2, "Chain: the patterns 1-4", true, proc.chain == std::vector<int>{0, 1, 2, 3});
+    m.addItem(3, "No chain", true, proc.chain.size() < 2);
+    m.addItem(-1, "Any other chain: Shift + click the patterns in SEQ", false);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(keys[(size_t)NTR + 2]), [this](int r) {
         if (r == 1) proc.songMode.store(!proc.songMode.load());
         if (r == 2) proc.setChain({0, 1, 2, 3});
@@ -1339,6 +1364,8 @@ void Panel::poll()
     /* the knobs follow their track's machine (A, B, C, PITCH and DECAY are its own knobs) */
     for (auto *k : knobs)
         if (k->track >= 0) k->rebind(slotParam(k->track, proc.machineOf(k->track), k->slotK, hasSample(k->track)));
+    for (auto *k : knobs)   /* a lock or an X / Y value shown long enough: back to the knob's own */
+        if (k->astray && held.empty() && xyRec < 0 && k->param != nullptr && !k->isMouseButtonDown()) { k->astray = false; k->value = k->param->getValue(); k->repaint(); }
     /* MIDI CC 16-23 turn the selected track's first eight knobs */
     for (int i = 0; i < 8; ++i) proc.encParam[(size_t)i].store(slotParam(sel(), proc.machineOf(sel()), i, hasSample(sel())));
     /* the OLEDs */
@@ -1364,7 +1391,7 @@ void Panel::poll()
             for (const auto &l : step.lock) locks = locks || l.p != 255;
             st = step.type == TRIG_NOTE ? ((locks || step.cond != C_NONE || step.retrig) ? 2 : 1) : (step.type == TRIG_LOCK ? 3 : 0);
             if (fillEdit && step.type == TRIG_NOTE && (step.cond == C_FILL || step.cond == C_NFILL)) st = step.cond == C_FILL ? 4 : 5;   /* FILL EDIT: the fill steps in gold */
-            dm = s >= ts.length || (st != 0 && step.mute) || ((proc.mutes.load() >> t) & 1);
+            dm = s >= ts.length || (st != 0 && step.mute) || silent(t);
             play = proc.showsPlay() && proc.stepNow[t].load() == s;
             hl = std::find(held.begin(), held.end(), std::make_pair(t, s)) != held.end();
         }

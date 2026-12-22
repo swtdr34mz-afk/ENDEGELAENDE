@@ -16,6 +16,7 @@ void HzProcessor::factoryProject(int idx)
     for (int i = 0; i < NPAT; ++i) setPattern(i, Pattern());
     for (int i = 0; i < NPOOL; ++i) setPoolSound(i, PoolSound());
     for (auto &s : scene) for (auto &t : s) for (float &x : t) x = std::numeric_limits<float>::quiet_NaN();
+    for (auto &s : xoy) for (auto &t : s) for (float &x : t) x = std::numeric_limits<float>::quiet_NaN();   /* (X and Y belong to the kit before) */
     std::memset(perf, 0, sizeof perf);
     setChain({});
     curPat.store(0);

@@ -121,4 +121,5 @@ if(HZ_SNAPSHOT)
     target_link_libraries(EndegelaendeShot PRIVATE EndegelaendeData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
 
-
+# the plugin standard's own test: cmake -DSWTD_STANDARD=ON, target StandardTest (run by the build's job "standard")
+include(common/tools/standard.cmake)
