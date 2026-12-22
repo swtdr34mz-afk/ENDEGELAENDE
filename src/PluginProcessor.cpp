@@ -382,6 +382,7 @@ void HzProcessor::prepareToPlay(double sampleRate, int block)
     resBuf.assign((size_t)(sampleRate * 60.0), 0.0f);
     prevBlock.assign(16384, 0.0f);
     inMono.assign((size_t)std::max(block, 16384), 0.0f);
+    outScratch.assign((size_t)(2 * NVOICE + 1) * (size_t)std::max(block, 4096), 0.0f);
     prevN = 0;
     resampleState.store(0);
     patVersionEngine = 0;

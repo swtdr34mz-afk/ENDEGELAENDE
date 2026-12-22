@@ -1,6 +1,16 @@
 # Changes
 
 ## Unreleased
+- Fix: SEQ, Sample the input, Length: sets the length (it changed the track's speed). <!-- no-announce -->
+- Fix: PLAY twice quickly really silences every tail. <!-- no-announce -->
+- Fix: in SOUND, a right click on a knob opens the DAW's menu (MIDI learn) instead of moving it, and a drag writes one clean automation move. <!-- no-announce -->
+- Fix: after a step lock or an X / Y state a knob shows its own value again; the mouse wheel writes X / Y states and locks too, and turns PAGE. <!-- no-announce -->
+- The track's menu sets its length, 1 to 64 steps. <!-- no-announce -->
+- A solo shows on the panel: the silent tracks' keys turn red. <!-- no-announce -->
+- AUDITION off counts everywhere: the OLEDs, the track keys and SOUND only select. <!-- no-announce -->
+- The master knobs show their value on the selected track's OLED; machine names and messages are no longer cut off. <!-- no-announce -->
+- SOUND: a step switched off keeps its locks, as on the panel and in SEQ. <!-- no-announce -->
+- A preset change clears X and Y. <!-- no-announce -->
 
 ## 2.1
 - Fixed: in many DAWs the sequencer played steps twice or skipped them, depending on tempo and buffer size; with a DAW loop, step 1 could play twice. Every step now plays exactly once. <!-- no-announce -->

@@ -75,6 +75,7 @@ public:
     void settingsMenu();
     void kitMenu();
     void songMenu();
+    bool silent(int t) const { const auto so = proc.solos.load(); return ((proc.mutes.load() >> t) & 1) || (so != 0 && !((so >> t) & 1)); }
     void trackMenu(int t);
     void loadSampleFor(int t);
     void loadSampleFile(int t, const juce::File &f);
