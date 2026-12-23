@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 2.5
 - Much lighter on the CPU while it plays: the SOUND page draws its text and knob rings once and keeps them (200 ms per redraw before, under 30 now), SEQ only redraws the rows that move, panel knobs turned by locks or automation keep their pictures instead of lighting every pixel again, the meters keep their bars. Older laptops can run small buffers again.
 
 ## 2.4
