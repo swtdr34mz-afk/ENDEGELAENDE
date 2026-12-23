@@ -231,6 +231,15 @@ public:
     /* a hit from a pad or MIDI, now: vel 0..1, note in semitones */
     void hit(int track, float vel, int note = 0, float lenSec = 0.2f);
 
+    /* A HOST LEADS (D4WN's BEAT, SWTD Link): it says with a note when a step of a pattern plays; the step's locks, retrig,
+       condition, micro timing, note and swing are added here. Trigless locks go along by themselves. beats: the note's place
+       in the song. false: no step there (the caller plays a plain hit) */
+    bool host = false;
+    int hostPat = 0;
+    bool hostHit(int track, double beats);
+    int hostPlace(const TrackSeq &ts, int pattern, double beats);   /* the step that place is (-1: none); finds a clip that begins off the pattern's own grid */
+    int hostStep(const TrackSeq &ts, int pattern, long k) const { const long len = std::max<int>(1, ts.length); long s = (k - shift[pattern & 15]) % len; return (int)(s < 0 ? s + len : s); }
+
     /* MIDI TRACKS: a track can play a MIDI note out instead of (MIDI) or as well as (BOTH) its own sound. The notes of
        one process() call land in midiOut (pos: the sample in that call); the caller reads them and sets nMidiOut = 0. */
     enum { MIDI_OFF, MIDI_ONLY, MIDI_BOTH };
@@ -274,7 +283,7 @@ public:
     std::atomic<float> mainLevel{0.0f};
     std::atomic<float> gainReduction{0.0f};  /* the compressor's, in dB (the display's meter) */
     void rebase(double beats);               /* the pattern's next pass: the positions count from its start again */
-    void restart() { wasPlaying = false; }   /* a new pattern: its loops counted from here */
+    void restart() { wasPlaying = false; for (auto &a : arms) for (auto &x : a) x = {}; }   /* a new pattern: its loops counted from here */
     std::atomic<bool> panicReq{false};        /* STOP twice: every sound and every effect tail silenced at once */
     void panic();
     float ccFilter = 0.0f;                   /* MIDI CC 74: pushes every filter around its knob (-1..1) */
@@ -316,6 +325,10 @@ private:
     bool lastCond[NTR] = {};
     struct Ev { int pos; int track; int step; long k; float curve; bool retrig; };
     std::vector<Ev> evs;
+    struct Arm { bool on = false, due = false; long k = 0; int step = 0; double at = -1.0; };
+    Arm arms[NTR][2];               /* host: the step that plays and the one before (a late trig, a retrig still running) */
+    int shift[16] = {};             /* host: how far a pattern's step 1 lies from the song's grid (whole bars) */
+    void scheduleHost(int n, const Transport &tr);
     void schedule(int n, const Transport &tr);
     bool condTrue(int track, const Step &s, long k);
     void fire(int track, int step, long k, float curve, bool retrig);

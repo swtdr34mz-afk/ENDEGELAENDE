@@ -1,5 +1,10 @@
 # HANDOFF - ENDEGELÄNDE (in the spirit of the Polyend Drums)
 
+## Stand (23.12.2026)
+- SWTD Link mit Details (wie DICHT): D4WNs BEAT führt. `daw` im Zustand: 0 DAWLESS, 1 DAW (nur Noten), 2 D4WN führt (`linked`). `writeLink()` (Patterns A01-A16 + Song; nicht abbildbar -> `extras`, die Maschine spielt selbst), `hostMessage()` (Schritte/Kopien), `hostNote()` -> `Engine::hostHit()`/`scheduleHost()`.
+- Prüfung: `linkTest()` in tools/snapshot.cpp (geführt = allein, Treffer für Treffer; auch der MIDI-Drag mit Mute/Solo). D4WN-Seite: `--shot ... songlink` mit D4WN_KIT.
+- Vorlage für die anderen Drum-Machines (erst nach dem Okay zu dieser hier).
+
 ## Stand (22.12.2026)
 - Sequencer-Uhr neu (`processBlock`, "THE CLOCK"): Blöcke schließen nahtlos an, DAW-Sprünge/Loops werden erkannt, Pattern-Wechsel mitten im Block (`cutAt`). `Transport::end`, `Engine::rebase`.
 - Prüfung: `HZ_SEQTEST=1 ...Shot x.png` (132 Läufe: fünf Uhren, Puffer, Tempi, Kette, DAW-Loop), läuft auch im normalen Snapshot mit.

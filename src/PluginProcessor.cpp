@@ -193,14 +193,24 @@ bool HzProcessor::redo()
     return true;
 }
 
+uint32_t HzProcessor::silentTracks() const
+{
+    const uint32_t so = solos.load();
+    const int sc = sceneOn.load();
+    const uint32_t scm = sc >= 0 && sc < NSCENE ? sceneMute[sc].load() : 0u;
+    return mutes.load() | (scm & 0xfffu) | (so != 0 ? ~so : 0u);   /* a scene's mutes come on with it */
+}
+
 juce::File HzProcessor::writePatternMidi() const
 {
     const Pattern p = current();
+    const uint32_t silent = silentTracks();   /* what you hear goes out: no muted tracks, with a solo only those */
     const double bpm = 30.0 + value(gidx(G_TEMPO)) * 270.0;
     juce::MidiMessageSequence seq;
     const int tpq = 96;
     int maxLen = 16;
     for (int t = 0; t < NTR; ++t) {
+        if (silent & (1u << t)) continue;
         const auto &ts = p.t[t];
         const int len = juce::jmax(1, (int)ts.length);
         const double stepT = tpq * 0.25 / SPEED_VALUES[juce::jmin((int)ts.speed, 6)];
@@ -272,6 +282,71 @@ Song HzProcessor::songCopy() const
 {
     const juce::SpinLock::ScopedLockType l(lock);
     return song;
+}
+
+/* how long a pattern is for a host that shows it with one length: until all its tracks are round again, whole bars.
+   0: that is longer than 64 steps, or a track has a speed or a playmode of its own - no grid of steps can show it */
+static int linkRound(const Pattern &p)
+{
+    int all = 16;
+    for (const auto &t : p.t) {
+        bool any = false;
+        for (int i = 0; i < t.length; ++i) any = any || t.s[i].type != TRIG_NONE;
+        const int len = juce::jmax(1, (int)t.length);
+        if (!any && len % 16 != 0) continue;
+        if (any && (SPEED_VALUES[std::min<int>(t.speed, 6)] != 1.0f || playOf(t) != PM_FORWARD)) return 0;
+        int a = all, b = len;
+        while (b != 0) { const int c = a % b; a = b; b = c; }
+        all = all / a * len;
+        if (all > NSTEP) return 0;
+    }
+    return all;
+}
+static int linkLength(const Pattern &p) { const int n = linkRound(p); return n > 0 ? n : 16; }
+
+/* SWTD Link: every pattern in use (A01 - A16) and the song. Whether a host can lead: when it can show all that plays */
+void HzProcessor::writeLink(juce::ValueTree &t) const   /* (under the lock) */
+{
+    std::vector<swtd::link::Pattern> ps;
+    std::vector<swtd::link::Part> parts;
+    const int cur = juce::jlimit(0, NPAT - 1, curPat.load());
+    bool fits = linked.load() || (cur < 16 && linkRound(pats[(size_t)cur]) > 0);
+    uint32_t used = cur < 16 ? 1u << cur : 0u;
+    if (linked.load() && cur < 16) fits = linkRound(pats[(size_t)cur]) > 0;
+    if (songMode.load())
+        for (const auto &r : song.rows) {
+            const auto &p = pats[(size_t)juce::jlimit(0, NPAT - 1, r.pat)];
+            const int steps = (r.len > 0 ? std::min(r.len, patternSteps(p)) : patternSteps(p)) * juce::jmax(1, r.reps);
+            if (r.pat >= 16 || linkRound(p) == 0 || steps % 16 != 0) { fits = false; break; }
+            used |= 1u << r.pat;
+            swtd::link::Part q;
+            q.name = patName(r.pat); q.pattern = r.pat; q.bars = steps / 16;
+            parts.push_back(q);
+        }
+    if (!fits) { swtd::link::extras(t, true); return; }
+    auto add = [&](int i) {
+        const auto &p = pats[(size_t)i];
+        swtd::link::Pattern q;
+        q.n = i; q.name = patName(i); q.length = linkLength(p);
+        for (int tr = 0; tr < NTR; ++tr) {
+            const auto &ts = p.t[tr];
+            swtd::link::Row w;
+            w.note = TR_NOTE[tr];
+            for (int st = 0; st < q.length; ++st) {
+                const Step &x = ts.s[st % juce::jmax(1, (int)ts.length)];
+                const bool on = x.type == TRIG_NOTE && !x.mute;
+                w.steps.push_back(on ? (x.vel <= 127 ? juce::jmax(1, (int)x.vel) : 100) : 0);
+                w.chance.push_back(on && x.cond == C_PCT ? (int)PCT_VALUES[std::min<int>(x.condA, 20)] : 100);
+            }
+            q.rows.push_back(w);
+        }
+        ps.push_back(q);
+    };
+    if (cur < 16) add(cur);   /* first: without a song it is the one a host lays out */
+    for (int i = 0; i < 16; ++i) if (i != cur && ((used & (1u << i)) || !pats[(size_t)i].empty())) add(i);
+    t.getChildWithName(swtd::link::tag).setProperty("dawValue", "2", nullptr);
+    swtd::link::extras(t, false);
+    swtd::link::whole(t, ps, parts);
 }
 
 int HzProcessor::patternSteps(const Pattern &p) const
@@ -390,8 +465,71 @@ void HzProcessor::prepareToPlay(double sampleRate, int block)
     internalPpq = 0.0;
 }
 
-void HzProcessor::handleMidi(const juce::MidiMessage &m)
+/* SWTD Link: a voice of one of the patterns as the host has it now, or a pattern copied with everything in it */
+bool HzProcessor::hostMessage(const juce::MidiMessage &m)
 {
+    int pn = 0, note = 0, len = 0;
+    juce::uint8 vel[NSTEP], prob[NSTEP];
+    const int kind = swtd::link::readHost(m, pn, note, len, vel, prob, NSTEP);
+    if (kind == 0) return false;
+    const juce::SpinLock::ScopedTryLockType l(lock);
+    if (!l.isLocked()) return true;   /* the host sends again when it still differs */
+    if (kind == 3) { pats[(size_t)note] = pats[(size_t)pn]; ++patVersion; return true; }
+    int tr = -1;
+    for (int i = 0; i < NTR; ++i) if (hz::TR_NOTE[i] == note) { tr = i; break; }
+    if (tr < 0) return true;
+    auto &p = pats[(size_t)pn];
+    auto &ts = p.t[tr];
+    /* a track shorter than the pattern stays short as long as the host's steps still go round in it */
+    const int own = juce::jmax(1, (int)ts.length);
+    bool round = len == linkLength(p) && len % own == 0;
+    for (int i = own; i < len && round; ++i) round = vel[i] == vel[i % own] && (vel[i] == 0 || prob[i] == prob[i % own]);
+    if (!round) {
+        for (int i = own; i < len; ++i) ts.s[i] = ts.s[i % own];   /* the steps' details go along */
+        ts.length = (uint8_t)juce::jlimit(1, (int)NSTEP, len);
+    }
+    for (int i = 0; i < ts.length && i < len; ++i) {
+        auto &x = ts.s[i];
+        const bool on = x.type == TRIG_NOTE && !x.mute;
+        if (vel[i] == 0) { if (on) x.type = TRIG_NONE; continue; }
+        x.type = TRIG_NOTE; x.mute = 0;
+        x.vel = (uint8_t)(vel[i] == 100 && x.vel == 255 ? 255 : vel[i]);
+        if (prob[i] < 100) {
+            int best = 0;
+            for (int k = 1; k < 21; ++k) if (std::abs((int)PCT_VALUES[k] - (int)prob[i]) < std::abs((int)PCT_VALUES[best] - (int)prob[i])) best = k;
+            if (x.cond == C_NONE || x.cond == C_PCT) { x.cond = C_PCT; x.condA = (uint8_t)best; }
+        } else if (x.cond == C_PCT) x.cond = C_NONE;
+    }
+    ++patVersion;
+    return true;
+}
+
+/* a note of the host that leads: this step of that pattern, with its locks, retrig ... false: there is no such step */
+bool HzProcessor::hostNote(int pn, int track, double beats)
+{
+    Engine &e = *engine;
+    if (pn != e.hostPat || patEngine != pn) {
+        const juce::SpinLock::ScopedTryLockType l(lock);
+        if (!l.isLocked() || e.hostPlace(pats[(size_t)pn].t[track], pn, beats) < 0) return false;   /* (a key played by hand is on channel 1 as well: it changes no pattern) */
+        curPat.store(pn);
+        nextPat.store(-1);
+        patVersionEngine = ++patVersion;
+        patEngine = pn;
+        e.pat = pats[(size_t)pn];
+        e.hostPat = pn;
+    }
+    return e.hostHit(track, beats);
+}
+
+void HzProcessor::handleMidi(const juce::MidiMessage &m, double hostBeats)
+{
+    if (m.isSysEx() && hostMessage(m)) return;
+    if (led && m.isNoteOn() && m.getChannel() >= 1 && m.getChannel() <= 16)
+        for (int t = 0; t < NTR; ++t)
+            if (TR_NOTE[t] == m.getNoteNumber()) {
+                if (!hostNote(m.getChannel() - 1, t, hostBeats)) engine->hit(t, (float)m.getVelocity() / 127.0f);
+                return;
+            }
     /* SWTD Link, host -> machine: the host (D4WN in DAW mode) plays the pattern itself and sends what it plays, one
        track at a time - the own pattern follows, so the panel and the running light show what plays */
     {
@@ -489,9 +627,11 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         }
     if (wrapperType == wrapperType_Standalone) hostPlay = false;
     /* DAW mode: the host plays the pattern; the own sequencer stays quiet, but the panel still follows the host */
-    dawFollow.store(dawMode.load() && hostPlay && wrapperType != wrapperType_Standalone);
+    led = linked.load() && dawMode.load() && hostPlay && wrapperType != wrapperType_Standalone;
+    e.host = led;
+    dawFollow.store(dawMode.load() && !linked.load() && hostPlay && wrapperType != wrapperType_Standalone);
     const double followPpq = hostPpq;
-    if (dawMode.load()) { hostPlay = false; internalPlay.store(false); }
+    if (dawMode.load() && !linked.load()) { hostPlay = false; internalPlay.store(false); }   /* (linked and the host stands: PLAY plays the own pattern, to try things) */
     t.bpm = juce::jlimit(20.0, 400.0, bpm);
     const double spb = t.bpm / 60.0 / getSampleRate();
     const bool play = hostPlay || internalPlay.load();
@@ -521,8 +661,10 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         internalPpq = 0.0;
         patStartPpq = hostPlay ? hostPpq : 0.0;
         seqAnchorPpq = patStartPpq;
-        if (freeRun.load()) seqAnchorPpq = hostPlay ? 0.0 : -lastEnginePpq;   /* FREE RUN: the DAW's song position, or on from where it stopped */
-        if (nextPat.load() >= 0) { switchTo(nextPat.exchange(-1)); }
+        if (led) { seqAnchorPpq = 0.0; }
+        else if (freeRun.load()) seqAnchorPpq = hostPlay ? 0.0 : -lastEnginePpq;   /* FREE RUN: the DAW's song position, or on from where it stopped */
+        if (led) {}
+        else if (nextPat.load() >= 0) { switchTo(nextPat.exchange(-1)); }
         else if (songMode.load()) {            /* SONG MODE: from the first row */
             const juce::SpinLock::ScopedTryLockType lk(lock);
             if (lk.isLocked() && !song.empty()) { song.restart(); songRowNow.store(0); rowPlaying = 0; rowPending = -1; if (song.first() != curPat.load()) switchTo(song.first()); }
@@ -533,7 +675,8 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
         /* the DAW jumped (a loop going round, the playhead moved): count from there, as if play started there */
         const double beat = std::floor(hostPpq + 1.0e-6);   /* (a loop's start is on a beat: the block may have begun a little past it) */
         patStartPpq = hostPpq - beat < n * spb + 0.002 ? beat : hostPpq;
-        if (!freeRun.load()) seqAnchorPpq = patStartPpq;
+        if (led) seqAnchorPpq = 0.0;
+        else if (!freeRun.load()) seqAnchorPpq = patStartPpq;
         nextDecidedAt = -1.0;
         e.restart();
     }
@@ -550,7 +693,12 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     {
         const juce::SpinLock::ScopedTryLockType lk(lock);
         if (lk.isLocked()) {
-            if (play) {
+            if (led) {
+                const int len = linkLength(pats[(size_t)curPat.load()]);
+                patSteps.store(len);
+                patPos.store((int)((long)std::floor(clk0 * 4.0 + 1.0e-6) % len));
+            }
+            else if (play) {
                 int steps = patternSteps(pats[(size_t)curPat.load()]);
                 /* SONG: a row with a length plays only that many steps of its pattern */
                 if (songMode.load() && rowPlaying >= 0 && rowPlaying < (int)song.rows.size() && song.rows[(size_t)rowPlaying].len > 0)
@@ -634,12 +782,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     e.accentGhost = accentGhost.load();
     e.rndSlew = rndSlew.load();
     e.cmpKey = cmpKey.load();
-    {
-        const uint32_t so = solos.load();
-        const int sc = sceneOn.load();
-        const uint32_t scm = sc >= 0 && sc < NSCENE ? sceneMute[sc].load() : 0u;
-        e.muteMask.store(mutes.load() | (scm & 0xfffu) | (so != 0 ? ~so : 0u));   /* a scene's mutes come on with it */
-    }
+    e.muteMask.store(silentTracks());
     e.ccFilter = ccFilter;
     t.ppq -= seqAnchorPpq;   /* (the engine counts from where play or the pattern started, so a 12-step lane drifts against a 16-step one) */
     if (t.playing) lastEnginePpq = clk1 - seqAnchorPpq;
@@ -744,7 +887,7 @@ void HzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     for (const auto meta : midi) {
         const int pos = juce::jlimit(0, n, meta.samplePosition);
         if (pos > at) { seg(at, pos); at = pos; }
-        handleMidi(meta.getMessage());
+        handleMidi(meta.getMessage(), followPpq + pos * spb);
     }
     seg(at, n);
     midi.clear();
@@ -1060,7 +1203,7 @@ juce::ValueTree HzProcessor::projectTree() const
     t.addChild(sm, -1, nullptr);
     t.setProperty("pat", curPat.load(), nullptr);
     t.setProperty("mode", changeMode.load(), nullptr);
-    t.setProperty("daw", dawMode.load(), nullptr);
+    t.setProperty("daw", dawMode.load() ? (linked.load() ? 2 : 1) : 0, nullptr);
     t.setProperty("freeRun", freeRun.load(), nullptr);
     t.setProperty("multiMap", multiMap.load(), nullptr);
     t.setProperty("accentGhost", accentGhost.load(), nullptr);
@@ -1141,7 +1284,7 @@ void HzProcessor::loadProject(const juce::ValueTree &t)
     }
     curPat.store(juce::jlimit(0, NPAT - 1, (int)t.getProperty("pat", 0)));
     changeMode.store((int)t.getProperty("mode", 0));
-    dawMode.store((bool)t.getProperty("daw", false));
+    { const auto d = t.getProperty("daw", 0).toString(); dawMode.store(d == "1" || d == "2" || d == "true"); linked.store(d == "2"); }
     freeRun.store((bool)t.getProperty("freeRun", false));
     multiMap.store((bool)t.getProperty("multiMap", false));
     accentGhost.store((bool)t.getProperty("accentGhost", false));
@@ -1264,6 +1407,7 @@ void HzProcessor::getStateInformation(juce::MemoryBlock &destData)
         swtd::link::seqView(t, "view", "1");
         swtd::link::extras(t, extras);
         swtd::link::sampleIn(t, "hostSample");
+        writeLink(t);
     }
     if (auto xml = t.createXml()) copyXmlToBinary(*xml, destData);
 }
