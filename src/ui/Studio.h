@@ -77,5 +77,9 @@ private:
     std::array<std::array<uint16_t, hz::NTR>, 16> preview{};   /* the bank's patterns, their first 16 steps */
     std::unique_ptr<juce::FileChooser> chooser;
     void timerCallback() override;
+    int shownStep[hz::NTR] = {}, shownLv[hz::NTR] = {}, shownPage = -1;
+    bool shownFlash[hz::NTR] = {};
+    void mouseMove(const juce::MouseEvent &) override { repaint(); }    /* (the hover marks) */
+    void mouseExit(const juce::MouseEvent &) override { repaint(); }
 };
 } // namespace hzui

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Much lighter on the CPU while it plays: the SOUND page draws its text and knob rings once and keeps them (200 ms per redraw before, under 30 now), SEQ only redraws the rows that move, panel knobs turned by locks or automation keep their pictures instead of lighting every pixel again, the meters keep their bars. Older laptops can run small buffers again.
 
 ## 2.4
 - D4WN: BEAT and ENDEGELÄNDE show the same steps now. The song or the pattern lies in BEAT, a step set on one side is there on the other, and ENDEGELÄNDE adds its locks, retrigs, conditions, slides and swing itself.

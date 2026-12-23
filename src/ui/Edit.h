@@ -8,13 +8,25 @@
  *    every track shares: DELAY, REVERB, DISTORTION, COMPRESSOR, FX LFO
  *  - a knob: drag up/down (Shift: fine), double click: back to its default, the wheel works too. */
 #pragma once
+#include <unordered_map>
 #include "../Grip.h"
 #include "../PluginProcessor.h"
 
 namespace hzui
 {
+/* the SOUND page's kept pictures (LCD text, knob rings): one store while any SOUND page is open, freed with the last */
+struct EditPictures {
+    std::unordered_map<juce::String, juce::Image> m;
+    EditPictures() { now = this; }
+    ~EditPictures() { if (now == this) now = nullptr; }
+    static EditPictures *now;
+};
+
 class Edit : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
+    juce::SharedResourcePointer<EditPictures> pictures;
+    juce::Image glass;   /* the glass of the page, made once per size */
+    float glassAt = 0.0f;
 public:
     /* a sound file dropped on SOUND: the selected track's sample */
     bool isInterestedInFileDrag(const juce::StringArray &f) override { for (auto &s : f) if (juce::File(s).hasFileExtension("wav;aif;aiff;flac;mp3;ogg")) return true; return false; }

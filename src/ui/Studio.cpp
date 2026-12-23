@@ -92,8 +92,25 @@ void Studio::timerCallback()
     bool flashing = false;
     for (int t = 0; t < NTR; ++t) flashing = flashing || now < flashUntil[t] + 40;
     const int ver = proc.patternVersion();
-    if (proc.showsPlay() || flashing || ver != lastVer || isMouseOverOrDragging(true) || tick % 10 == 0) repaint();
+    /* Drawn whole only for an edit, a drag, a page turn or three times a second; while it plays only the rows whose
+       playhead, flash or meter moved (the whole page 30 times a second cost an old laptop more than the sound) */
+    if (ver != lastVer || isMouseButtonDown(true) || page != shownPage || tick % 10 == 0) {
+        repaint();
+        shownPage = page;
+        for (int t = 0; t < NTR; ++t) shownStep[t] = -2;
+    } else if (proc.showsPlay() || flashing) {
+        for (int t = 0; t < NTR; ++t) {
+            const int st = proc.showsPlay() ? proc.stepNow[t].load() : -1;
+            const bool fl = now < flashUntil[t] + 40;
+            const int lv = (int)(juce::jlimit(0.0f, 1.0f, proc.level[TR_VOICE[t]].load() * 1.4f) * 40.0f);
+            if (st != shownStep[t] || fl != shownFlash[t] || lv != shownLv[t]) {
+                shownStep[t] = st; shownFlash[t] = fl; shownLv[t] = lv;
+                repaint(juce::Rectangle<float>(0.0f, TOP + (float)t * ROW, (float)getWidth(), ROW).getSmallestIntegerContainer());
+            }
+        }
+    }
     lastVer = ver;
+
 }
 
 /* ------------------------------------------------------------------------------------------- the picture */

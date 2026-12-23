@@ -34,6 +34,7 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed);
 inline float knobMargin(float d) { return d * 1.3f; }   /* (room for the long soft shadow: it fades out well inside) */
 /* a knob at its angle (radians, 0 = up): picture (d + 2 * knobMargin(d)) units square, its centre the knob's.
  * dark: the black anodised one; dot: its pointer dot (the endless encoders have none) */
+extern int knobRenders;
 juce::Image knob(float d, bool dark, bool dot, juce::uint32 seed, float sc, float angle, juce::Point<float> at);   /* at: its centre on the case */
 /* a black rubber key (w x h units, a margin of 4 units around it for its shadow), pressed 0..1 */
 juce::Image key(float w, float h, juce::uint32 seed, float sc, float pressed, juce::Point<float> at);
