@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Panel.h"
+#include <map>
 #include "../PadAudition.h"
 #include "GenMenu.h"
 #include "Poly.h"
@@ -58,6 +59,14 @@ inline float rightCol(int i) { return RIGHT.getX() + 6.0f + 60.9f * (float)i + 2
 
 const juce::Colour PRINT(0xffd0d5da), PRINT_DIM(0xff8d949b), LIGHT_W(0xfff2f5f7), LIGHT_GOLD(0xffffcf5c), LIGHT_RED(0xffff4b3e);
 float physScale(juce::Graphics &g) { return g.getInternalContext().getPhysicalPixelScaleFactor(); }
+/* a picture made at the screen's density, put on whole screen pixels: JUCE copies it instead of resampling every pixel
+   (4x faster - what an old laptop feels with knobs turning); made at another density (while it is resized): scaled */
+void blit(juce::Graphics &g, const juce::Image &img, juce::Rectangle<float> r)
+{
+    const float px = r.getWidth() / (float)img.getWidth(), dens = physScale(g);
+    if (std::fabs(px * dens - 1.0f) > 0.01f || std::fabs(r.getHeight() / (float)img.getHeight() - px) > 0.001f) { g.drawImage(img, r); return; }
+    g.drawImageTransformed(img, juce::AffineTransform::scale(px).translated(std::round(r.getX() / px) * px, std::round(r.getY() / px) * px));
+}
 juce::uint32 seedOf(int a, int b) { return (juce::uint32)(a * 7919 + b * 104729 + 17); }
 
 /* what the ten knobs of a track column do: the machine's own knobs for A, B, C, PITCH and DECAY (where it has them) */
@@ -261,6 +270,7 @@ struct Panel::Knob : juce::Component
     bool gesture = false;
     juce::Image cache;
     float cacheAngle = -100.0f, cacheScale = 0.0f;
+    std::map<int, juce::Image> angles;   /* the knob drawn at 96 angles, each when first needed */
     std::function<void(float)> onTurn;   /* (a control that isn't a parameter: X0Y's scene pickers) */
     std::function<float()> getVal;
     std::function<void(int)> onStep;                  /* an endless knob: whole steps (CHANCE, REPEAT, MICROMOVE) */
@@ -291,14 +301,42 @@ struct Panel::Knob : juce::Component
         if (getVal) value = getVal();
         const float density = physScale(g);
         const float a = angle();
-        if (dfui::stale(cache, cacheScale, density) || std::fabs(a - cacheAngle) > 0.004f) {
+        /* The knob is lit pixel by pixel (2-3 ms at 2x, its shadow included): drawn again for every new angle, that
+           cost a whole core on an old laptop while locks or automation turned the knobs. Now the whole picture (with
+           its shadow, which turning doesn't change) is made once per size; for the angle only the cap is needed, and
+           each knob keeps its cap at 96 angles around the circle, each made once when first needed. The cap nearest
+           the angle is turned by the rest (under 2 degrees: the light on it doesn't visibly move). */
+        if (dfui::stale(cache, cacheScale, density)) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
+            angles.clear();
+            cacheScale = sc;
             cache = poly::knob(d, dark, dot, seed, sc, a, getBounds().toFloat().getCentre());
             cacheAngle = a;
-            cacheScale = sc;
         }
         const float m = poly::knobMargin(d);
-        g.drawImage(cache, juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre()));
+        const auto box = juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre());
+        const float px = box.getWidth() / (float)cache.getWidth();   /* (one picture pixel on the case) */
+        const int capN = juce::jmin(cache.getWidth(), 2 * (int)std::ceil((d * 0.5f + 3.0f) / px));
+        const juce::Rectangle<int> capR((cache.getWidth() - capN) / 2, (cache.getHeight() - capN) / 2, capN, capN);
+        constexpr float STEP = 6.2831853f / 96.0f;
+        const int q = (int)std::lround(a / STEP);
+        auto it = angles.find(q);
+        if (it == angles.end()) {
+            if (angles.size() >= 96) angles.clear();
+            const auto full = poly::knob(d, dark, dot, seed, cacheScale, (float)q * STEP, getBounds().toFloat().getCentre());
+            it = angles.emplace(q, full.getClippedImage(capR).createCopy()).first;
+        }
+        blit(g, cache, box);   /* (1:1 on the screen's pixels: JUCE's fast copy, not a resampling of the whole shadow) */
+        const auto cap = capR.toFloat().transformedBy(juce::AffineTransform::scale(px)).translated(box.getX(), box.getY());
+        const float rest = a - (float)q * STEP;
+        juce::Graphics::ScopedSaveState keep(g);
+        juce::Path disc;   /* (only the cap itself: the shadow around it is in the picture under it already) */
+        disc.addEllipse(juce::Rectangle<float>(d + 1.0f, d + 1.0f).withCentre(box.getCentre()));
+        g.reduceClipRegion(disc);
+        g.drawImageTransformed(it->second, juce::AffineTransform::scale(cap.getWidth() / (float)capN)
+                                               .translated(cap.getX(), cap.getY())
+                                               .rotated(rest, cap.getCentreX(), cap.getCentreY()));
+
     }
     bool hitTest(int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom({(float)x, (float)y}) < d * 0.6f; }
     void showValue()
@@ -456,7 +494,7 @@ struct Panel::Model : juce::Component
             cacheScale = sc;
         }
         const float m = poly::knobMargin(d);
-        g.drawImage(cache, juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre()));
+        blit(g, cache, juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre()));
     }
     bool hitTest(int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom({(float)x, (float)y}) < d * 0.6f; }
     void step(int n)
@@ -729,7 +767,7 @@ struct Panel::GridKey : juce::Component
             cachePressed = pr;
         }
         const auto b = body();
-        g.drawImage(cache, b.expanded(poly::KEY_MARGIN));
+        blit(g, cache, b.expanded(poly::KEY_MARGIN));
         const auto bar = juce::Rectangle<float>(b.getX() + w * 0.24f, b.getY() + h * 0.2f + pr * 0.6f, w * 0.52f, 5.0f);
         juce::Colour c = LIGHT_W;
         float on = 0.0f;
@@ -806,7 +844,7 @@ struct Panel::Key : juce::Component
             cachePressed = pr;
         }
         const auto b = body();
-        g.drawImage(cache, b.expanded(poly::KEY_MARGIN));
+        blit(g, cache, b.expanded(poly::KEY_MARGIN));
         const float on = lit ? lit() : 0.0f;
         if (bar) {
             const auto r = juce::Rectangle<float>(b.getX() + w * 0.2f, b.getCentreY() - 2.6f + pr * 0.6f, w * 0.6f, 5.2f);
@@ -855,6 +893,28 @@ struct Panel::Meter : juce::Component
         setBounds(juce::Rectangle<float>(L::RIGHT.getX() + 4.0f, L::RIGHT.getY() + 54.0f, L::RIGHT.getWidth() - 8.0f, L::RIGHT.getHeight() - 58.0f).getSmallestIntegerContainer());
         setInterceptsMouseClicks(false, false);
     }
+    /* the four looks of a bar (off, lit, the red top, the gold page bar), each made once at the screen's density:
+       the meter is drawn 30 times a second while anything plays, 72 bars with their glow cost an old laptop dearly */
+    juce::Image bars[4];
+    float barsAt = 0.0f;
+    void drawBar(juce::Graphics &g, juce::Rectangle<float> bar, int look)
+    {
+        const float dens = physScale(g);
+        const auto box = bar.expanded(5.0f, 4.0f);
+        if (std::fabs(dens - barsAt) > 0.01f || bars[look].isNull()) {
+            barsAt = dens;
+            for (int k = 0; k < 4; ++k) {
+                bars[k] = juce::Image(juce::Image::ARGB, (int)std::ceil(box.getWidth() * dens), (int)std::ceil(box.getHeight() * dens), true, juce::SoftwareImageType());
+                juce::Graphics bg(bars[k]);
+                bg.addTransform(juce::AffineTransform::scale(dens));
+                const auto r = bar.withPosition(5.0f, 4.0f);
+                const juce::Colour c[4] = {LIGHT_W, LIGHT_W, LIGHT_RED, LIGHT_GOLD};
+                const float on[4] = {0.0f, 0.92f, 1.0f, 1.0f};
+                poly::lightBar(bg, r, c[k], on[k], r.expanded(5.0f, 4.0f));
+            }
+        }
+        blit(g, bars[look], box.withSize((float)bars[look].getWidth() / dens, (float)bars[look].getHeight() / dens));
+    }
     void paint(juce::Graphics &g) override
     {
         const int NB = 9;
@@ -870,10 +930,10 @@ struct Panel::Meter : juce::Component
                 const float on = l > th * 0.95f + 0.02f ? 1.0f : 0.0f;
                 /* the bottom bar under columns 1-4: yellow on the page the grid shows (when the track is longer than 16) */
                 if (i == 0 && t == panel.page && !panel.single && panel.cur.t[panel.sel()].length > 16) {
-                    poly::lightBar(g, bar, LIGHT_GOLD, 1.0f, getLocalBounds().toFloat());
+                    drawBar(g, bar, 3);
                     continue;
                 }
-                poly::lightBar(g, bar, top ? LIGHT_RED : LIGHT_W, on * (top ? 1.0f : 0.92f), getLocalBounds().toFloat());
+                drawBar(g, bar, on > 0.0f ? (top ? 2 : 1) : 0);
                 if (t < NTR - 1) {   /* the little dark separators between the columns */
                     g.setColour(juce::Colour(0xff17181a));
                     g.fillRoundedRectangle(cx + 27.0f, y - 2.0f, 6.0f, 4.0f, 2.0f);
@@ -1550,7 +1610,7 @@ void Panel::paint(juce::Graphics &g)
         bgScale = full;
         bg = makeBackground(full);
     }
-    g.drawImage(bg, getLocalBounds().toFloat());
+    blit(g, bg, getLocalBounds().toFloat());
     /* X or Y held: a thin white light around it (the button lit) */
     if (xyRec >= 0) {
         const auto c = juce::Point<float>(L::BX[xyRec], L::BY);

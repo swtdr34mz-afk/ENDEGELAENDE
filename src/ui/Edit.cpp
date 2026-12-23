@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
 #include "Edit.h"
+#include <functional>
+#include <unordered_map>
 #include "../PadAudition.h"
 #include "Panel.h"
 #include "Studio.h"
@@ -9,6 +11,8 @@ using namespace hz;
 
 namespace hzui
 {
+EditPictures *EditPictures::now = nullptr;
+
 namespace
 {
 /* the layout (panel units, 1600 x 910) */
@@ -19,6 +23,33 @@ constexpr float G_Y = 80.0f, G_H = 136.0f, HEAD = 22.0f;
 const juce::Colour BG(0xff17191c), LINE(0xff2a2d32), PANEL(0xff1d1f23), TXT(0xffe9eef0), DIMT(0xff858c94),
     CY(0xffffcf5c), PU(0xffcfd5da), YEL(0xffffd84a);
 
+
+/* Drawn once, kept as a picture at the screen's density, put back 1:1 on whole pixels. The LCD text and the knob
+ * rings are many small glowing paths: drawn fresh, the SOUND page took 200 ms (at 2x) every time it was redrawn,
+ * which an old laptop with the plugin playing could not keep up with. (At most 1500 kept, then they start over.) */
+void cached(juce::Graphics &g, const juce::String &key, juce::Rectangle<float> box,
+            const std::function<void(juce::Graphics &, juce::Point<float>)> &draw)
+{
+    if (EditPictures::now == nullptr) { draw(g, {}); return; }
+    auto &store = EditPictures::now->m;   /* (message thread only; freed with the last SOUND page) */
+    const float dens = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const auto full = key + "@" + juce::String(dens, 2);
+    auto it = store.find(full);
+    if (it == store.end()) {
+        if (store.size() > 1500) store.clear();
+        juce::Image img(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(box.getWidth() * dens)), juce::jmax(1, (int)std::ceil(box.getHeight() * dens)), true,
+                        juce::SoftwareImageType());
+        {
+            juce::Graphics cg(img);
+            cg.addTransform(juce::AffineTransform::scale(dens));
+            draw(cg, box.getPosition());
+        }
+        it = store.emplace(full, img).first;
+    }
+    const float px = 1.0f / dens;
+    g.drawImageTransformed(it->second, juce::AffineTransform::scale(px).translated(std::round(box.getX() * dens) * px, std::round(box.getY() * dens) * px));
+}
+
 /* a knob as a ring of lit segments (the LCD skin's knob of PROBLEM 6): filled up to the value (from the middle when
  * bipolar), a glow round the lit ones, the dark ones faintly there; a short bar and a hub in the middle */
 void segKnob(juce::Graphics &g, juce::Rectangle<float> k, float pos, float a0, float a1, bool bipolar, juce::Colour col, bool dead = false)
@@ -27,7 +58,15 @@ void segKnob(juce::Graphics &g, juce::Rectangle<float> k, float pos, float a0, f
     const auto c = k.getCentre();
     const float R = k.getWidth() * 0.5f * 0.96f, th = jmax(3.0f, R * 0.24f);
     const int n = jlimit(11, 21, (int)(R * 0.62f));
-    auto fill = [&](const Path &p, bool on) {
+    juce::uint32 mask = 0;   /* which segments are lit: the ring is drawn once per look and kept */
+    for (int i = 0; i < n; i++) {
+        const float k0 = ((float)i + 0.5f) / (float)n;
+        bool on = bipolar ? ((k0 - 0.5f) * (pos - 0.5f) >= 0.0f && std::abs(k0 - 0.5f) <= std::abs(pos - 0.5f) + 0.5f / (float)n * 0.5f)
+                          : k0 <= pos + 0.5f / (float)n * 0.5f;
+        if (bipolar && std::abs(pos - 0.5f) < 0.02f) on = std::abs(k0 - 0.5f) < 0.5f / (float)n + 1e-3f;
+        if (on && !dead) mask |= 1u << i;
+    }
+    auto fill = [&](juce::Graphics &g, const Path &p, bool on) {
         if (!on) { g.setColour(col.withAlpha(dead ? 0.05f : 0.09f)); g.fillPath(p); return; }
         g.setColour(col.withAlpha(0.14f));
         g.strokePath(p, PathStrokeType(4.0f, PathStrokeType::curved, PathStrokeType::rounded));
@@ -36,26 +75,28 @@ void segKnob(juce::Graphics &g, juce::Rectangle<float> k, float pos, float a0, f
         g.setColour(col.withAlpha(0.95f));
         g.fillPath(p);
     };
-    for (int i = 0; i < n; i++) {
-        const float t0 = a0 + (a1 - a0) * (float)i / (float)n + 0.045f, t1 = a0 + (a1 - a0) * (float)(i + 1) / (float)n - 0.045f;
-        Path p;
-        p.addCentredArc(c.x, c.y, R, R, 0.0f, t0, t1, true);
-        p.lineTo(c.getPointOnCircumference(R - th, t1));
-        p.addCentredArc(c.x, c.y, R - th, R - th, 0.0f, t1, t0, false);
-        p.closeSubPath();
-        const float k0 = ((float)i + 0.5f) / (float)n;
-        bool on = bipolar ? ((k0 - 0.5f) * (pos - 0.5f) >= 0.0f && std::abs(k0 - 0.5f) <= std::abs(pos - 0.5f) + 0.5f / (float)n * 0.5f)
-                          : k0 <= pos + 0.5f / (float)n * 0.5f;
-        if (bipolar && std::abs(pos - 0.5f) < 0.02f) on = std::abs(k0 - 0.5f) < 0.5f / (float)n + 1e-3f;
-        fill(p, on && !dead);
-    }
+    const auto box = k.expanded(3.0f);
+    cached(g, "ring" + juce::String(k.getWidth(), 2) + "/" + juce::String(a0, 3) + juce::String(a1, 3) + "/" + juce::String((juce::int64)mask)
+                  + (dead ? "d" : "") + juce::String::toHexString((juce::int64)col.getARGB()), box,
+           [&](juce::Graphics &cg, juce::Point<float> o) {
+               for (int i = 0; i < n; i++) {
+                   const float t0 = a0 + (a1 - a0) * (float)i / (float)n + 0.045f, t1 = a0 + (a1 - a0) * (float)(i + 1) / (float)n - 0.045f;
+                   const auto cc = c - o;
+                   Path p;
+                   p.addCentredArc(cc.x, cc.y, R, R, 0.0f, t0, t1, true);
+                   p.lineTo(cc.getPointOnCircumference(R - th, t1));
+                   p.addCentredArc(cc.x, cc.y, R - th, R - th, 0.0f, t1, t0, false);
+                   p.closeSubPath();
+                   fill(cg, p, (mask >> i) & 1u);
+               }
+           });
     if (dead) return;
     const float ang = a0 + pos * (a1 - a0);
     Path bar, hub;
     bar.addLineSegment(Line<float>(c.getPointOnCircumference(R * 0.22f, ang), c.getPointOnCircumference(R - th - jmax(2.0f, R * 0.12f), ang)), jmax(1.8f, R * 0.13f));
     hub.addEllipse(Rectangle<float>(R * 0.26f, R * 0.26f).withCentre(c));
-    fill(bar, true);
-    fill(hub, true);
+    fill(g, bar, true);
+    fill(g, hub, true);
 }
 
 const char *glyph(juce::juce_wchar ch)
@@ -119,6 +160,7 @@ const char *glyph(juce::juce_wchar ch)
     }
 }
 
+void dotTextRaw(juce::Graphics &g, const juce::String &t, float x, float y, float px, float sx, juce::Colour col, bool on);
 /* the LCD look (PROBLEM 6's LCD skin): text in a 5x7 dot matrix, lit dots glowing, dark ones faintly there */
 void dotText(juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r, float h, juce::Colour col,
              juce::Justification j = juce::Justification::centred, bool on = true)
@@ -129,6 +171,12 @@ void dotText(juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r,
     const float hh = 7.0f * px;
     const float x = j.testFlags(juce::Justification::left) ? r.getX() : j.testFlags(juce::Justification::right) ? r.getRight() - w : r.getCentreX() - w * 0.5f;
     const float y = j.testFlags(juce::Justification::top) ? r.getY() : j.testFlags(juce::Justification::bottom) ? r.getBottom() - hh : r.getCentreY() - hh * 0.5f;
+    const auto box = juce::Rectangle<float>(x, y, w, hh).expanded(2.0f);
+    cached(g, "dot" + t + "/" + juce::String(px, 3) + "/" + juce::String(sx, 3) + (on ? "+" : "-") + juce::String::toHexString((juce::int64)col.getARGB()), box,
+           [&](juce::Graphics &cg, juce::Point<float> o) { dotTextRaw(cg, t, x - o.x, y - o.y, px, sx, col, on); });
+}
+void dotTextRaw(juce::Graphics &g, const juce::String &t, float x, float y, float px, float sx, juce::Colour col, bool on)
+{
     juce::Path lit, off;
     const float dot = px * 0.86f;
     for (int i = 0; i < t.length(); i++) {
@@ -285,15 +333,27 @@ static juce::String idleWhy(HzProcessor &proc, int t, int tp)
 
 void Edit::paint(juce::Graphics &g)
 {
-    /* the glass: dark, a little lighter in the middle, a faint diagonal sheen */
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff17191c), (float)getWidth() * 0.5f, (float)getHeight() * 0.45f,
-                                           juce::Colour(0xff0a0b0d), 0.0f, 0.0f, true));
-    g.fillAll();
+    /* the glass: dark, a little lighter in the middle, a faint diagonal sheen - made once per size (a radial
+       gradient over the whole page at 2x is millions of pixels, every time the page is drawn) */
     {
-        juce::Path sheen;
-        sheen.startNewSubPath(1050.0f, 0.0f); sheen.lineTo(1130.0f, 0.0f); sheen.lineTo(1130.0f - 0.2527f * (float)getHeight(), (float)getHeight()); sheen.lineTo(1050.0f - 0.2527f * (float)getHeight(), (float)getHeight()); sheen.closeSubPath();
-        g.setColour(juce::Colours::white.withAlpha(0.018f));
-        g.fillPath(sheen);
+        const float dens = g.getInternalContext().getPhysicalPixelScaleFactor();
+        const int gw = (int)std::ceil((float)getWidth() * dens), gh = (int)std::ceil((float)getHeight() * dens);
+        if (glass.isNull() || std::abs(glassAt - dens) > 0.01f || glass.getWidth() != gw || glass.getHeight() != gh) {
+            glassAt = dens;
+            glass = juce::Image(juce::Image::RGB, gw, gh, false, juce::SoftwareImageType());
+            juce::Graphics bgG(glass);
+            bgG.addTransform(juce::AffineTransform::scale(dens));
+            bgG.setGradientFill(juce::ColourGradient(juce::Colour(0xff17191c), (float)getWidth() * 0.5f, (float)getHeight() * 0.45f,
+                                                   juce::Colour(0xff0a0b0d), 0.0f, 0.0f, true));
+            bgG.fillAll();
+            {
+                juce::Path sheen;
+                sheen.startNewSubPath(1050.0f, 0.0f); sheen.lineTo(1130.0f, 0.0f); sheen.lineTo(1130.0f - 0.2527f * (float)getHeight(), (float)getHeight()); sheen.lineTo(1050.0f - 0.2527f * (float)getHeight(), (float)getHeight()); sheen.closeSubPath();
+                bgG.setColour(juce::Colours::white.withAlpha(0.018f));
+                bgG.fillPath(sheen);
+            }
+        }
+        g.drawImageTransformed(glass, juce::AffineTransform::scale(1.0f / dens));
     }
     const int t = track();
     const Pattern p = proc.current();

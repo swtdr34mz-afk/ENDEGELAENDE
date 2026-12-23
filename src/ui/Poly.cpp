@@ -144,8 +144,10 @@ juce::Image face(float w, float h, float sc, juce::uint32 seed)
 /* After the original's photos: a machined, bead-blasted cylinder - matte, no gloss, a fine sandy grain; the light a
    big softbox above and a little in front, so the top is evenly lit, a thin bright chamfer runs round its lower edge,
    the side shows below it in shadow, and the knob throws a long, very soft shadow down onto the case. */
+int knobRenders = 0;   /* (counted for the paint check) */
 juce::Image knob(float d, bool dark, bool dot_, juce::uint32 seed, float sc, float angle, juce::Point<float> at)
 {
+    ++knobRenders;
     const LampAt la = lampAt(at.x, at.y);
     const float ldx = la.dx, ldy = la.dy;
     const float m = knobMargin(d), S = d + 2.0f * m;

@@ -1,3 +1,5 @@
+#include <map>
+#include <typeinfo>
 #include <set>
 #include <typeinfo>
 /* SPDX-License-Identifier: MPL-2.0
@@ -8,6 +10,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "ui/Poly.h"
 #include "SwtdLink.h"
 #include <cstdio>
 
@@ -575,6 +578,70 @@ int main(int argc, char **argv)
             std::printf("drag and drop: %s (on SP: slot %d, outside the columns: %d)\n", ok ? "passed" : "FAILED", slot, anywhere);
             fails += ok ? 0 : 1;
             f.deleteFile(); txt.deleteFile();
+        }
+        if (std::getenv("PROCBENCH")) {   /* the whole processBlock, the SIGNATURE kit playing its pattern */
+            for (int bs : {128, 512}) {
+                proc.prepareToPlay(48000.0, bs);
+                proc.internalPlay.store(true);
+                juce::AudioBuffer<float> buf(std::max(2, proc.getTotalNumOutputChannels()), bs);
+                juce::MidiBuffer mb;
+                const int blocks = 48000 * 10 / bs;
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                for (int b = 0; b < blocks; ++b) { buf.clear(); proc.processBlock(buf, mb); }
+                const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+                std::printf("processBlock %d: %.1f %% of one core (%d out channels)\n", bs, ms / 100.0, buf.getNumChannels());
+                proc.internalPlay.store(false);
+            }
+        }
+        if (std::getenv("PAINTBENCH")) {   /* how long each kind of part takes to paint, at 2x (a Retina screen) */
+            auto &pn = pe->getPanel();
+            std::map<std::string, std::pair<double, int>> cost;
+            for (auto *c : pn.getChildren()) {
+                if (c->getWidth() < 2 || c->getHeight() < 2) continue;
+                const std::string kind = typeid(*c).name();
+                if (cost[kind].second >= 6) continue;
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                for (int k = 0; k < 5; ++k) (void)c->createComponentSnapshot(c->getLocalBounds(), true, 2.0f);
+                auto &e = cost[kind]; e.first += (juce::Time::getMillisecondCounterHiRes() - t0) / 5.0; e.second++;
+            }
+            for (auto &[k, v] : cost) std::printf("paint %-40s %6.2f ms each (%d measured)\n", k.c_str(), v.first / v.second, v.second);
+            {   /* knobs turning (locks, automation): every track parameter through 60 values, every knob drawn each time */
+                std::vector<juce::Component *> ks;
+                for (auto *c : pn.getChildren()) if (std::string(typeid(*c).name()).find("4Knob") != std::string::npos) ks.push_back(c);
+                int paints = 0;
+                double paintMs = 0.0;
+                poly::knobRenders = 0;
+                const auto k0 = juce::Time::getMillisecondCounterHiRes();
+                for (int v = 0; v < 240; ++v) {   /* (a pattern's locks come round again and again) */
+                    for (int p = 0; p < hz::numParams(); ++p) proc.setValue(p, (float)((v * 37 + p) % 60) / 59.0f);
+                    const auto p0 = juce::Time::getMillisecondCounterHiRes();
+                    for (auto *c : ks) { (void)c->createComponentSnapshot(c->getLocalBounds(), true, 2.0f); ++paints; }
+                    paintMs += juce::Time::getMillisecondCounterHiRes() - p0;
+                }
+                {   /* one knob drawn again and again into the same picture: the drawing alone */
+                    auto *c = ks[3];
+                    juce::Image img(juce::Image::ARGB, c->getWidth() * 2, c->getHeight() * 2, true, juce::SoftwareImageType());
+                    const auto q0 = juce::Time::getMillisecondCounterHiRes();
+                    for (int k = 0; k < 200; ++k) { juce::Graphics gg(img); gg.addTransform(juce::AffineTransform::scale(2.0f)); c->paintEntireComponent(gg, false); }
+                    std::printf("paint one knob, drawing only: %.3f ms (%d x %d)\n", (juce::Time::getMillisecondCounterHiRes() - q0) / 200.0, c->getWidth(), c->getHeight());
+                }
+                std::printf("paint knobs turning: %.3f ms per knob (%d paints, %d knob pictures made)\n", paintMs / paints, paints, poly::knobRenders);
+                (void)k0;
+            }
+            {   /* SEQ and SOUND: drawn whole while something plays */
+                hzui::Studio st(proc); st.setBounds(0, 0, hzui::Panel::W, hzui::Panel::H);
+                hzui::Edit ed(proc); ed.setBounds(0, 0, hzui::Panel::W, hzui::Panel::H);
+                juce::Image img(juce::Image::ARGB, hzui::Panel::W * 2, hzui::Panel::H * 2, true, juce::SoftwareImageType());
+                for (auto *c : {(juce::Component *)&st, (juce::Component *)&ed}) {
+                    { juce::Graphics gg(img); gg.addTransform(juce::AffineTransform::scale(2.0f)); c->paintEntireComponent(gg, false); }
+                    const auto q0 = juce::Time::getMillisecondCounterHiRes();
+                    for (int k = 0; k < 10; ++k) { juce::Graphics gg(img); gg.addTransform(juce::AffineTransform::scale(2.0f)); c->paintEntireComponent(gg, false); }
+                    std::printf("paint %s whole at 2x: %.1f ms\n", c == &st ? "SEQ" : "SOUND", (juce::Time::getMillisecondCounterHiRes() - q0) / 10.0);
+                }
+            }
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            (void)pn.createComponentSnapshot(pn.getLocalBounds(), true, 2.0f);
+            std::printf("paint the whole panel: %.1f ms\n", juce::Time::getMillisecondCounterHiRes() - t0);
         }
         if (const char *sq = std::getenv("SEQSHOT")) {   /* SEQSHOT=file.png: the SEQ view */
             hzui::Studio st(proc);
