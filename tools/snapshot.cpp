@@ -1,3 +1,4 @@
+#include <set>
 #include <typeinfo>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (ENDEGELAENDE) */
@@ -115,6 +116,115 @@ static int playbackTest()
     return bad == 0 ? 0 : 1;
 }
 
+/* SWTD LINK, D4WN's BEAT leads: what it plays by notes is hit for hit what the machine plays by itself, and steps, copies
+   and lengths go over both ways */
+static int linkTest()
+{
+    int fails = 0;
+    auto say = [&](const char *what, bool ok, juce::String more = {}) { std::printf("link, %s: %s %s\n", what, ok ? "passed" : "FAILED", more.toRawUTF8()); fails += ok ? 0 : 1; };
+    auto stateOf = [](HzProcessor &p) { juce::MemoryBlock mb; p.getStateInformation(mb); auto x = juce::AudioProcessor::getXmlFromBinary(mb.getData(), (int)mb.getSize()); return x != nullptr ? juce::ValueTree::fromXml(*x) : juce::ValueTree(); };
+    auto put = [](HzProcessor &p, const juce::ValueTree &t) { juce::MemoryBlock mb; if (auto x = t.createXml()) juce::AudioProcessor::copyXmlToBinary(*x, mb); p.setStateInformation(mb.getData(), (int)mb.getSize()); };
+    hz::Pattern a;
+    for (auto &t : a.t) t.length = 16, t.speed = 4;
+    for (int s = 0; s < 16; s += 4) a.t[0].s[s].type = hz::TRIG_NOTE;
+    a.t[0].s[14].type = hz::TRIG_NOTE; a.t[0].s[14].retrig = 1; a.t[0].s[14].rtrRate = 8; a.t[0].s[14].rtrLen = 4;
+    for (int s = 0; s < 16; ++s) { a.t[1].s[s].type = hz::TRIG_NOTE; a.t[1].s[s].swing = 1; }
+    a.t[2].s[4].type = hz::TRIG_NOTE; a.t[2].s[4].micro = 9; a.t[2].s[4].cond = hz::C_AB; a.t[2].s[4].condA = 1; a.t[2].s[4].condB = 2;
+    a.t[3].length = 12; a.t[3].s[0].type = a.t[3].s[7].type = hz::TRIG_NOTE; a.t[3].s[5].type = hz::TRIG_LOCK;
+    for (int blk : { 64, 512, 1024 }) {
+        std::unique_ptr<HzProcessor> m[2];
+        FakeHost h;
+        h.bpm = 125.0;
+        for (auto &p : m) {
+            p = std::make_unique<HzProcessor>();
+            p->setPlayConfigDetails(0, 2 * (1 + hz::NVOICE), 48000.0, blk);
+            p->prepareToPlay(48000.0, blk);
+            p->setPattern(0, a); p->curPat.store(0);
+            p->setPlayHead(&h);
+        }
+        auto st = stateOf(*m[0]);
+        const auto pats = swtd::link::readPatterns(st);
+        say("the pattern goes out whole", swtd::link::hasDetails(st) && !pats.empty() && pats[0].n == 0 && pats[0].length == 48 && swtd::link::dawValue(st) == "2");
+        if (pats.empty()) return fails;
+        st.setProperty("daw", "2", nullptr);
+        put(*m[0], st);
+        say("the host leads", m[0]->linked.load() && m[0]->dawMode.load() && (int)stateOf(*m[0])["daw"] == 2);
+        juce::AudioBuffer<float> buf(2 * (1 + hz::NVOICE), blk);
+        const double len = h.bpm / 60.0 * blk / 48000.0;
+        double pos = 0.0;
+        long nextStep = 0;
+        uint32_t f0[2][hz::NTR] = {};
+        for (int k = 0; k < 2; ++k) for (int t = 0; t < hz::NTR; ++t) f0[k][t] = m[k]->firedNum(t);
+        double loud[2] = {};
+        int off = 0, light = 0;
+        while (pos < 47.9) {
+            h.ppq = pos;
+            juce::MidiBuffer notes, none;
+            for (; nextStep * 0.25 < pos + len; ++nextStep)
+                for (auto &r : pats[0].rows)
+                    if (const int v = r.steps[(size_t)(nextStep % pats[0].length)]; v > 0)
+                        notes.addEvent(juce::MidiMessage::noteOn(1, r.note, (juce::uint8)v), juce::jlimit(0, blk - 1, (int)((nextStep * 0.25 - pos) / len * blk)));
+            for (int k = 0; k < 2; ++k) { m[k]->processBlock(buf, k == 0 ? notes : none); loud[k] += std::pow((double)buf.getRMSLevel(0, 0, blk), 2.0); }
+            pos += len;
+            for (int t = 0; t < hz::NTR; ++t) {
+                const int d = (int)(m[0]->firedNum(t) - f0[0][t]) - (int)(m[1]->firedNum(t) - f0[1][t]);
+                off = juce::jmax(off, std::abs(d));
+                if (m[0]->stepNow[t].load() != m[1]->stepNow[t].load()) ++light;
+            }
+        }
+        juce::String c;
+        bool same = true;
+        for (int t = 0; t < 4; ++t) { const int x = (int)(m[0]->firedNum(t) - f0[0][t]), y = (int)(m[1]->firedNum(t) - f0[1][t]); same = same && x == y && y > 0; c << x << "/" << y << " "; }
+        say("led = alone, hit for hit", same && off <= 1 && (blk != 64 || light < 5) && std::fabs(loud[0] / loud[1] - 1.0) < 0.05, "block " + juce::String(blk) + ": " + c + "apart " + juce::String(off) + " light " + juce::String(light) + " loud " + juce::String(loud[0] / loud[1], 3));
+        if (blk != 512) continue;
+        /* steps from BEAT */
+        swtd::link::Row r;
+        r.note = hz::TR_NOTE[2]; r.steps.assign(48, 0); r.chance.assign(48, 100);
+        for (int i = 4; i < 48; i += 16) r.steps[(size_t)i] = 100;
+        r.steps[10] = 70; r.chance[10] = 50;
+        juce::MidiBuffer mb;
+        mb.addEvent(swtd::link::hostRow(0, r), 0);
+        mb.addEvent(swtd::link::hostCopy(0, 5), 1);
+        m[0]->processBlock(buf, mb);
+        const auto p0 = m[0]->pattern(0), p5 = m[0]->pattern(5);
+        const auto &x = p0.t[2];
+        say("a step from the host", x.length == 48 && x.s[10].type == hz::TRIG_NOTE && x.s[10].vel == 70 && x.s[10].cond == hz::C_PCT && x.s[4].micro == 9 && x.s[20].micro == 9 && x.s[36].type == hz::TRIG_NOTE);
+        say("a pattern copied", p5.t[2].s[10].type == hz::TRIG_NOTE && p5.t[0].s[14].retrig == 1);
+        const auto back = swtd::link::readPatterns(stateOf(*m[0]));
+        bool eq = false;
+        for (auto &q : back[0].rows) if (q.note == r.note) eq = q.steps == r.steps && q.chance[10] == 50;
+        say("what came back is what was sent", eq);
+        swtd::link::Row s12;   /* a 12-step track stays one as long as it goes round */
+        s12.note = hz::TR_NOTE[3]; s12.steps.assign(48, 0); s12.chance.assign(48, 100);
+        for (int i = 3; i < 48; i += 12) s12.steps[(size_t)i] = 100;
+        juce::MidiBuffer mc; mc.addEvent(swtd::link::hostRow(0, s12), 0);
+        m[0]->processBlock(buf, mc);
+        const auto p1 = m[0]->pattern(0);
+        say("a 12-step track stays 12", p1.t[3].length == 12 && p1.t[3].s[3].type == hz::TRIG_NOTE && p1.t[3].s[0].type == hz::TRIG_NONE && p1.t[3].s[5].type == hz::TRIG_LOCK);
+        m[0]->setDaw(false);
+        say("DAWLESS gives it back", !m[0]->linked.load() && !m[0]->dawMode.load());
+        h.ppq = 0.0;
+        for (auto &p : m) p->setPlayHead(nullptr);
+        a.t[1].speed = 2;
+        m[1]->setPattern(0, a);
+        const auto odd = stateOf(*m[1]);
+        say("half speed: the machine plays itself", !swtd::link::hasDetails(odd) && swtd::link::hasExtras(odd) && swtd::link::dawValue(odd) == "1");
+        a.t[1].speed = 4;
+        /* the drag as MIDI: what you hear */
+        auto lanes = [&](HzProcessor &p) { std::set<int> n; juce::MidiFile mf; auto f = p.writePatternMidi(); juce::FileInputStream in(f); mf.readFrom(in);
+            for (int i = 0; i < mf.getNumTracks(); ++i) for (auto *e : *mf.getTrack(i)) if (e->message.isNoteOn()) n.insert(e->message.getNoteNumber()); return n; };
+        m[1]->setPattern(0, a);
+        m[1]->mutes.store(1u << 1);
+        const auto mu = lanes(*m[1]);
+        m[1]->mutes.store(0); m[1]->solos.store(1u << 0);
+        const auto so = lanes(*m[1]);
+        m[1]->solos.store(0);
+        const auto al = lanes(*m[1]);
+        say("MIDI drag: mute and solo", al.size() == 4 && mu.size() == 3 && mu.count(hz::TR_NOTE[1]) == 0 && so.size() == 1 && so.count(hz::TR_NOTE[0]) == 1, juce::String((int)al.size()) + " " + juce::String((int)mu.size()) + " " + juce::String((int)so.size()));
+    }
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -149,6 +259,7 @@ int main(int argc, char **argv)
     const float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     const int preset = argc > 3 ? std::atoi(argv[3]) : 1;
     int fails = playbackTest();
+    fails += linkTest();
     if (std::getenv("HZ_SEQTEST")) return fails;
     HzProcessor proc;
     proc.setCurrentProgram(preset);
@@ -303,7 +414,7 @@ int main(int argc, char **argv)
         const bool before = swtd::link::hasExtras(linkOf());
         proc.editCurrent([](hz::Pattern &p) { p.t[4].s[0].setLock(hz::TP_F_FRQ, 0.2f); }, "TEST");
         auto st = linkOf();
-        const bool after = swtd::link::hasExtras(st);
+        const bool after = swtd::link::hasExtras(st) || swtd::link::hasDetails(st);   /* (a host that leads by the details plays the lock too) */
         auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("hzhost.wav");
         {
             juce::WavAudioFormat wav; juce::AudioBuffer<float> b(1, 2400);
