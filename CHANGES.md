@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
+- While you drag the window's corner one picture is stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
 
 ## 2.5
 - Much lighter on the CPU while it plays: the SOUND page draws its text and knob rings once and keeps them (200 ms per redraw before, under 30 now), SEQ only redraws the rows that move, panel knobs turned by locks or automation keep their pictures instead of lighting every pixel again, the meters keep their bars. Older laptops can run small buffers again.
