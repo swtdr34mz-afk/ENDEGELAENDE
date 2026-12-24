@@ -9,6 +9,7 @@
 #include "../SwtdGesture.h"
 #include "BinaryData.h"
 #include <cmath>
+#include "../../common/SwtdPicture.h"
 
 using namespace hz;
 
@@ -1586,7 +1587,7 @@ juce::Image Panel::makeBackground(float sc)
     }
     /* the maker's tag, bottom right */
     {
-        auto tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
+        auto tag = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize));
         if (tag.isValid()) {
             const float th = 14.0f, tw = th * (float)tag.getWidth() / (float)tag.getHeight();
             g.setOpacity(0.75f);

@@ -15,6 +15,7 @@
 #include "ui/Panel.h"
 #include "ui/Studio.h"
 #include "ui/Edit.h"
+#include "../common/SwtdPicture.h"
 
 namespace hzui
 {
@@ -78,4 +79,5 @@ private:
     swtd::Tips tips { this, "endegelaende", kTips };
     swtd::ValueEntry values { this, tips };     /* Cmd/Ctrl-click a control: type its value */
     swtd::HelpButton help { "endegelaende" };
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };
