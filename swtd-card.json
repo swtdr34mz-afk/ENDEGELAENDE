@@ -1,0 +1,14 @@
+{
+  "swtdCard": 1,
+  "plugin": "ENDEGELAENDE",
+  "shelf": "DRUM",
+  "kind": "drums",
+  "tile": {
+    "code": "END",
+    "name": "ENDE GELÄNDE",
+    "body": "#2e3236",
+    "accent": "#ffcf5c"
+  },
+  "pitch": "none",
+  "beat": true
+}
