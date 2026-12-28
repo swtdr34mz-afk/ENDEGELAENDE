@@ -1,5 +1,9 @@
 # HANDOFF - ENDEGELÄNDE (in the spirit of the Polyend Drums)
 
+## Stand (28.12.2026)
+- Behoben: Knackser, wenn ein Schlag in den noch klingenden fällt (`trigger`: `tailOut` = letzter Ausgabewert `lastY`, auch mitten im 3-ms-Fade; Filter und Drive starten neu, sonst klingt der alte Schlag doppelt). Test in tests/engine_tests.cpp ("hit again").
+- Neu: `swtd-card.json` (ohne sie bleibt jeder PR rot). Farben und Kürzel wie bisher in D4WN.
+
 ## Stand (27.12.2026)
 - Behoben: die Fenstergröße lag in der Datei von T000R! (`src/WindowSize.h`, kopiert), jetzt in `ENDEGELAENDE/window.txt`. Vorlage und Test: HERZRASEN, tools/snapshot.cpp.
 
