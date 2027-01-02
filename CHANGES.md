@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- For the Mac again: version 3.0 had come out without its Mac files <!-- no-announce -->
 
 ## 3.0
 - Closing the plugin window while a menu is open no longer risks a crash <!-- no-announce -->
