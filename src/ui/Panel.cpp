@@ -1272,7 +1272,8 @@ void Panel::trackMenu(int t)
     }
     m.addSeparator();
     genmenu::add(m, proc, t);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(oleds[(size_t)t]), [this, t, ml](int r) {
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(oleds[(size_t)t]), [this, t, ml, here = juce::Component::SafePointer<juce::Component>(this)](int r) {
+        if (r == 0 || here == nullptr) return;   /* (nothing chosen, or the window was closed under the open menu: this is gone) */
         juce::String ga, gb;
         if (genmenu::handle(proc, t, r, ga, gb)) { message(t, ga, gb); return; }
         if (r >= 100 && r < 1000) { proc.setMachine(t, ml[(size_t)(r - 100)]); message(t, "MODEL", MACH_NAME[ml[(size_t)(r - 100)]]); }
@@ -1341,7 +1342,8 @@ void Panel::settingsMenu()
     }
     m.addSeparator();
     m.addItem(6, "Clear both X0Y states");
-    m.showMenuAsync(juce::PopupMenu::Options(), [this](int r) {
+    m.showMenuAsync(juce::PopupMenu::Options(), [this, here = juce::Component::SafePointer<juce::Component>(this)](int r) {
+        if (r == 0 || here == nullptr) return;   /* (nothing chosen, or the window was closed under the open menu: this is gone) */
         auto flip = [&](int g) { proc.setValue(gidx(g), proc.value(gidx(g)) > 0.5f ? 0.0f : 1.0f); };
         if (r == 1) flip(G_VOICES);
         if (r == 2) flip(G_QUANT);
