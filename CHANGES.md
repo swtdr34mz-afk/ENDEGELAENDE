@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.1
 - For the Mac again: version 3.0 had come out without its Mac files <!-- no-announce -->
 
 ## 3.0
